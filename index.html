@@ -1825,6 +1825,7 @@
             const [showDistrictModal, setShowDistrictModal] = useState(false);
 
             const [exportFormat, setExportFormat] = useState('excel');
+            const [includeLastNote, setIncludeLastNote] = useState(false);
 
             useEffect(() => {
                 if (data && data.length > 0) {
@@ -1946,7 +1947,7 @@
                             }
                             
                             const sheetName = item.name.replace(/[\\/*?:]/g, "").substring(0, 31);
-                            sheetsToAdd.push({ name: sheetName, ws: ws, rawData: dataToExport, closedExplanations: isClosedMode ? filteredRows.map(row => row.kisaBasvuruAciklama || getClosedApplicationInfo(row['başvuru açıklama'] || row.basvuruAciklama, sortField).shortExplanation) : [] });
+                            sheetsToAdd.push({ name: sheetName, ws: ws, rawData: dataToExport, closedExplanations: isClosedMode ? filteredRows.map(row => row.kisaBasvuruAciklama || getClosedApplicationInfo(row['başvuru açıklama'] || row.basvuruAciklama, sortField).shortExplanation) : [], lastNotes: filteredRows.map(row => getLastApplicationNote(row['başvuru açıklama'] || row.basvuruAciklama || (row.rawTask && row.rawTask['başvuru açıklama'])).note) });
                         }
                     }
                     
@@ -2164,7 +2165,8 @@
                             doc.setTextColor(220, 38, 38);
                             doc.text(tr(`${personOldest} gun`), 236, 53);
 
-                            const head = [[tr("Personel"), tr("Fen Kayit Tarihi"), tr("Fen Kayit No"), tr("Ilce"), tr("Islem"), tr("Zemin"), tr(isClosedMode ? "Basvuru Aciklama" : "Basvuru Durumu"), tr(pdfDayLabel)]];
+                            const showLastNote = includeLastNote && !isClosedMode;
+                            const head = [[tr("Personel"), tr("Fen Kayit Tarihi"), tr("Fen Kayit No"), tr("Ilce"), tr("Islem"), tr("Zemin"), tr(isClosedMode ? "Basvuru Aciklama" : "Basvuru Durumu"), ...(showLastNote ? [tr("Son Aciklama")] : []), tr(pdfDayLabel)]];
                             const body = sheetData.rawData.map((r, rowIndex) => [
                                 tr(r['Personel'].replace(/\n/g, ', ')),
                                 r['Fen Kayıt Tarihi'] || '',
@@ -2173,6 +2175,7 @@
                                 tr(r['İşlem']),
                                 tr(r['Zemin']),
                                 tr(isClosedMode ? sheetData.closedExplanations[rowIndex] : r['Başvuru Durumu']),
+                                ...(showLastNote ? [tr(sheetData.lastNotes[rowIndex] || '')] : []),
                                 r['Bekleme Süresi (Gün)'] !== '' ? r['Bekleme Süresi (Gün)'] : (isClosedMode ? '—' : '')
                             ]);
 
@@ -2185,7 +2188,17 @@
                                 margin: { bottom: 10 },
                                 styles: { fontSize: 7.5, cellPadding: 1.5, overflow: 'linebreak' },
                                 headStyles: { fillColor: [7, 89, 133] },
-                                columnStyles: {
+                                columnStyles: showLastNote ? {
+                                    0: { cellWidth: 30 },
+                                    1: { cellWidth: 18 },
+                                    2: { cellWidth: 16 },
+                                    3: { cellWidth: 20 },
+                                    4: { cellWidth: 30 },
+                                    5: { cellWidth: 'auto' },
+                                    6: { cellWidth: 26 },
+                                    7: { cellWidth: 70 },
+                                    8: { cellWidth: 16 }
+                                } : {
                                     0: { cellWidth: 35 },
                                     1: { cellWidth: 20 },
                                     2: { cellWidth: 20 },
@@ -2207,6 +2220,10 @@
                                                 data.cell.styles.textColor = [153, 27, 27];
                                                 data.cell.styles.fontStyle = 'bold';
                                             }
+                                        }
+                                        if (headerText === 'Son Aciklama' && /iptal|red edil|reddedil|geri alin|iade edil/i.test(data.cell.text.join(' '))) {
+                                            data.cell.styles.textColor = [185, 28, 28];
+                                            data.cell.styles.fontStyle = 'bold';
                                         }
                                         if (headerText === pdfDayLabel) {
                                             const day = Number(data.cell.raw) || 0;
@@ -2268,6 +2285,11 @@
                             <label style={{fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', color: '#0369a1'}}>
                                 <input type="radio" name="format" value="pdf" checked={exportFormat === 'pdf'} onChange={() => setExportFormat('pdf')} /> PDF Olarak İndir (.pdf)
                             </label>
+                            {exportFormat === 'pdf' && !isClosedMode && (
+                                <label style={{fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', color: '#991b1b'}} title="PDF personel detay tablolarına başvuru açıklamasının en son yazılan notunu ekler">
+                                    <input type="checkbox" checked={includeLastNote} onChange={(e) => setIncludeLastNote(e.target.checked)} /> Son Başvuru Açıklamasını Ekle
+                                </label>
+                            )}
                         </div>
 
                         <div style={{ width: '100%', display: 'flex', gap: '15px', justifyContent: 'center', flexWrap: 'wrap' }}>
