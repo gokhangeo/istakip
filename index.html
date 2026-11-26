@@ -1269,8 +1269,8 @@
             const getPersonnelTextForExport = (row) => {
                 const personnelListWithStatus = parsePersonnelWithStatus(row.personnelRaw);
                 let personnelList = personnelListWithStatus;
-                if (personnelFilterType === 'engineer') personnelList = personnelList.filter(p => isEngineer(p.name));
-                else if (personnelFilterType === 'other') personnelList = personnelList.filter(p => !isEngineer(p.name));
+                // Mühendis filtresinde iş mühendise göre seçilir ama o işteki diğer personel de gösterilir.
+                if (personnelFilterType === 'other') personnelList = personnelList.filter(p => !isEngineer(p.name));
                 
                 return personnelList.map(p => {
                     const namePart = isEngineer(p.name) ? `${p.name} (Müh.)` : p.name;
@@ -1460,11 +1460,6 @@
                         grouped.push(band(tr(`${name} (Muh.) - ${items.length} is`), [29, 78, 216]));
                         items.forEach(x => grouped.push(x.cells));
                     });
-                    const noEngineer = rowsWithBody.filter(x => !parsePersonnelWithStatus(x.row.personnelRaw).some(p => isEngineer(p.name)));
-                    if (noEngineer.length > 0) {
-                        grouped.push(band(tr(`Muhendis Atanmamis Isler - ${noEngineer.length} is`), [71, 85, 105]));
-                        noEngineer.forEach(x => grouped.push(x.cells));
-                    }
                     body = grouped;
                 }
 
@@ -1581,7 +1576,7 @@
                                 {displayedRows.map((row, index) => ( 
                                     <tr key={`${row.fenKayitNo}-${row.ilce}-${index}`}> 
                                         <td className="col-personel">
-                                            { parsePersonnelWithStatus(row.personnelRaw).filter(p => { if (personnelFilterType === 'engineer') return isEngineer(p.name); if (personnelFilterType === 'other') return !isEngineer(p.name); return true; }).map((p, i, arr) => (
+                                            { parsePersonnelWithStatus(row.personnelRaw).filter(p => { if (personnelFilterType === 'other') return !isEngineer(p.name); return true; }).map((p, i, arr) => (
                                                     <React.Fragment key={i}><span style={{ color: isEngineer(p.name) ? 'red' : 'inherit' }}>{p.name} {isEngineer(p.name) ? '(Müh.)' : ''} {sortField === 'tescilden_geldi' && p.status && ` (${p.status})`}</span>{i < arr.length - 1 && <br />}</React.Fragment>
                                                 ))
                                             }
