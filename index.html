@@ -315,6 +315,36 @@
         };
 
         // Bekleyen işlemler tablosu için başvuru açıklamasındaki en son notu ve iade/iptal durumunu bulur (yalnızca ekranda gösterilir, PDF/Excel'e yansımaz).
+        // PDF tablolarında Personel hücresini isim isim çizer: yalnızca "(Muh.)" işaretli mühendisler mavi, diğerleri normal renkte.
+        const pdfPersonnelWillDraw = (data) => {
+            if (data.section !== 'body' || data.cell.raw && data.cell.raw._band) return;
+            const headerText = data.table.head[0].cells[data.column.index].text[0];
+            if (headerText !== 'Personel' || !data.cell.text.join(' ').includes('(Muh.)')) return;
+            data.cell._personnelLines = data.cell.text;
+            data.cell.text = [];
+        };
+        const pdfPersonnelDidDraw = (doc, data) => {
+            const lines = data.cell._personnelLines;
+            if (!lines) return;
+            const names = lines.join(' ').split(/,\s*/);
+            const fontSize = data.cell.styles.fontSize;
+            const lineHeight = fontSize * doc.getLineHeightFactor() / doc.internal.scaleFactor;
+            let nameIndex = 0;
+            doc.setFontSize(fontSize);
+            lines.forEach((line, lineIndex) => {
+                let x = data.cell.x + data.cell.padding('left');
+                const y = data.cell.y + data.cell.padding('top') + lineIndex * lineHeight;
+                line.split(' ').filter(Boolean).forEach(word => {
+                    const isEng = (names[nameIndex] || '').includes('(Muh.)');
+                    doc.setFont('helvetica', isEng ? 'bold' : 'normal');
+                    if (isEng) doc.setTextColor(29, 78, 216); else doc.setTextColor(60, 60, 60);
+                    doc.text(word, x, y, { baseline: 'top' });
+                    x += doc.getTextWidth(word + ' ');
+                    if (word.endsWith(',')) nameIndex++;
+                });
+            });
+            doc.setFont('helvetica', 'normal');
+        };
         const getLastApplicationNote = (value) => {
             const text = String(value || '').trim();
             if (!text || text === '-') return { note: '', isReturned: false };
@@ -1352,7 +1382,7 @@
                 XLSX.writeFile(wb, `${getReportBaseName()}.xlsx`); 
             }; 
 
-            const handleExportWarningPdf = () => {
+            const handleExportWarningPdf = (byEngineer = false) => {
                 const doc = new window.jspdf.jsPDF('l'); 
                 const tr = (str) => {
                     if (str == null) return '';
@@ -1419,6 +1449,25 @@
                     ]);
                 }
 
+                if (byEngineer === true) {
+                    // Aynı tablo düzeni; her mühendisin işleri başında mavi bir şeritle art arda listelenir.
+                    const rowsWithBody = displayedRows.map((row, i) => ({ row, cells: body[i] }));
+                    const engineerNames = [...new Set(displayedRows.flatMap(row => parsePersonnelWithStatus(row.personnelRaw).filter(p => isEngineer(p.name)).map(p => p.name)))].sort((a, b) => a.localeCompare(b, 'tr'));
+                    const grouped = [];
+                    const band = (text, color) => [{ content: text, colSpan: head[0].length, _band: true, styles: { fillColor: color, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 } }];
+                    engineerNames.forEach(name => {
+                        const items = rowsWithBody.filter(x => parsePersonnelWithStatus(x.row.personnelRaw).some(p => p.name === name));
+                        grouped.push(band(tr(`${name} (Muh.) - ${items.length} is`), [29, 78, 216]));
+                        items.forEach(x => grouped.push(x.cells));
+                    });
+                    const noEngineer = rowsWithBody.filter(x => !parsePersonnelWithStatus(x.row.personnelRaw).some(p => isEngineer(p.name)));
+                    if (noEngineer.length > 0) {
+                        grouped.push(band(tr(`Muhendis Atanmamis Isler - ${noEngineer.length} is`), [71, 85, 105]));
+                        noEngineer.forEach(x => grouped.push(x.cells));
+                    }
+                    body = grouped;
+                }
+
                 doc.autoTable({
                     startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + 7 : 45,
                     head: head,
@@ -1433,12 +1482,8 @@
                         5: { cellWidth: 40 }, // Zemin biraz daha geniş
                     },
                     didParseCell: function(data) {
-                        if (data.section === 'body') {
+                        if (data.section === 'body' && !(data.cell.raw && data.cell.raw._band)) {
                             const headerText = data.table.head[0].cells[data.column.index].text[0];
-                            if (headerText === 'Personel' && data.cell.text.join(' ').includes('(Muh.)')) {
-                                data.cell.styles.textColor = [29, 78, 216];
-                                data.cell.styles.fontStyle = 'bold';
-                            }
                             if (headerText === 'Durumu') {
                                 const cellText = data.cell.text.join(' ').toLowerCase();
                                 if (cellText.includes('eksiklik tamamlandi') || cellText.includes('idare')) {
@@ -1449,6 +1494,8 @@
                             }
                         }
                     },
+                    willDrawCell: pdfPersonnelWillDraw,
+                    didDrawCell: function(data) { pdfPersonnelDidDraw(doc, data); },
                     didDrawPage: function(data) {
                         const pageSize = doc.internal.pageSize;
                         const pageWidth = pageSize.width || pageSize.getWidth();
@@ -1513,7 +1560,8 @@
                                  </select>
                              </div>
                              <button onClick={() => setShowWarningPersonnelModal(true)} className="export-btn" style={{backgroundColor: '#e11d48', marginRight: '5px'}}>{warningPersonnelFilter.length > 0 ? `${warningPersonnelFilter.length} Kişi Seçili` : 'Personel Filtrele'}</button>
-                             <button onClick={handleExportWarningPdf} className="export-btn" style={{backgroundColor: '#e11d48', marginRight: '5px'}} title="PDF olarak indir">PDF İndir</button>
+                             <button onClick={() => handleExportWarningPdf(false)} className="export-btn" style={{backgroundColor: '#e11d48', marginRight: '5px'}} title="PDF olarak indir">PDF İndir</button>
+                             <button onClick={() => handleExportWarningPdf(true)} className="export-btn" style={{backgroundColor: '#1d4ed8', marginRight: '5px'}} title="Aynı PDF düzeninde, işleri mühendis bazında şeritlerle ayırarak indir">Mühendis Bazlı PDF</button>
                              <button onClick={handleExportWarningExcel} className="export-btn" title="Excel olarak indir">Excel İndir</button> 
                         </div> 
                     </div> 
@@ -2246,10 +2294,6 @@
                                 didParseCell: function(data) {
                                     if (data.section === 'body') {
                                         const headerText = data.table.head[0].cells[data.column.index].text[0];
-                                        if (headerText === 'Personel' && data.cell.text.join(' ').includes('(Muh.)')) {
-                                            data.cell.styles.textColor = [29, 78, 216];
-                                            data.cell.styles.fontStyle = 'bold';
-                                        }
                                         if (headerText === 'Basvuru Durumu') {
                                             const cellText = data.cell.text.join(' ').toLowerCase();
                                             const isIlgilisineVerildi = cellText.includes('ilgili') && cellText.includes('verildi');
@@ -2283,6 +2327,8 @@
                                         }
                                     }
                                 },
+                                willDrawCell: pdfPersonnelWillDraw,
+                                didDrawCell: function(data) { pdfPersonnelDidDraw(doc, data); },
                                 didDrawPage: function() {
                                     const pageHeight = doc.internal.pageSize.getHeight();
                                     const pageWidth = doc.internal.pageSize.getWidth();
