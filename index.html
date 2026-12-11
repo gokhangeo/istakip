@@ -2075,14 +2075,15 @@
 
             const exportEngineerAnalysisToExcel = () => {
                 if (!comparisonResult || !comparisonResult.engineerAnalysis) return;
-                const wb = XLSX.utils.book_new(); const summaryData = [["Mühendis", "Tamamlanan", "Devam Eden", "Yeni Eklenen"]];
+                const wb = XLSX.utils.book_new(); const summaryData = [["Mühendis", "Eski Rapordaki İş", "Tamamlanan", "Devam Eden", "Yeni Eklenen", "Yeni Rapordaki İş"]];
 
                 Object.keys(comparisonResult.engineerAnalysis).sort((a,b) => a.localeCompare(b, 'tr')).forEach(engineerName => {
                         const analysis = comparisonResult.engineerAnalysis[engineerName];
-                        summaryData.push([engineerName, analysis.completed.length, analysis.ongoing.length, analysis.added.length]);
+                        // Eski rapordaki iş = tamamlanan + devam eden; yeni rapordaki iş = devam eden + yeni eklenen
+                        summaryData.push([engineerName, analysis.completed.length + analysis.ongoing.length, analysis.completed.length, analysis.ongoing.length, analysis.added.length, analysis.ongoing.length + analysis.added.length]);
                 });
                 
-                const wsSummary = XLSX.utils.aoa_to_sheet(summaryData); wsSummary['!cols'] = [ { wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 } ]; XLSX.utils.book_append_sheet(wb, wsSummary, "Özet");
+                const wsSummary = XLSX.utils.aoa_to_sheet(summaryData); wsSummary['!cols'] = [ { wch: 30 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 18 } ]; XLSX.utils.book_append_sheet(wb, wsSummary, "Özet");
                 
                 Object.keys(comparisonResult.engineerAnalysis).forEach(engineerName => {
                     const analysis = comparisonResult.engineerAnalysis[engineerName]; const sheetData = []; const headers = new Set([...oldReport.headers, ...newReport.headers]);
