@@ -2175,7 +2175,8 @@
                                 <button onClick={() => runReport('selDistrict')} disabled={compSelectedDistricts.length === 0} style={{backgroundColor: '#7c3aed'}}>Seçili İlçe Raporu</button>
                             </div>
                             <p style={{margin: '10px 0 0', fontSize: '0.78rem', color: '#475569'}}>İşler ilçe + fen kayıt no ile eşleştirilir. Eski raporda olup yeni raporda bulunmayan iş tamamlanmış sayılır.</p>
-                            {compModal && (
+                            {compModal && ReactDOM.createPortal(
+                                // Kapsayıcı kartın animasyonu yeni katman oluşturduğundan pencere doğrudan sayfa gövdesine çizilir; böylece diğer bölümlerin altında kalmaz.
                                 <div className="modal-overlay" onClick={() => setCompModal(null)}>
                                     <div className="modal" onClick={e => e.stopPropagation()}>
                                         <div className="modal-header"><h3>{compModal === 'personnel' ? 'Karşılaştırma - Personel Seç' : 'Karşılaştırma - İlçe Seç'}</h3><button className="close-btn" onClick={() => setCompModal(null)}>×</button></div>
@@ -2186,7 +2187,8 @@
                                             ))}
                                         </div></div>
                                     </div>
-                                </div>
+                                </div>,
+                                document.body
                             )}
                         </div>
                         );
