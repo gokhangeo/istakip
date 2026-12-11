@@ -1848,13 +1848,14 @@
 
             const handleCompare = () => {
                 if (oldReport.data.length === 0 || newReport.data.length === 0) { alert("Lütfen her iki raporu da yükleyin."); return; }
-                const fenKayitNoHeaderOld = findHeader(oldReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderOld = findHeader(oldReport.headers, ['zemin']); const personelHeaderOld = findHeader(oldReport.headers, ['personel']);
+                const fenKayitNoHeaderOld = findHeader(oldReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderOld = findHeader(oldReport.headers, ['zemin']); const ilceHeaderOld = findHeader(oldReport.headers, ['ilçe']); const personelHeaderOld = findHeader(oldReport.headers, ['personel']);
                 const oldReportMap = new Map();
-                oldReport.data.forEach(row => { const key = (row[fenKayitNoHeaderOld] != null && row[fenKayitNoHeaderOld] != 0) ? String(row[fenKayitNoHeaderOld]) : String(row[zeminHeaderOld] || ''); if (key) oldReportMap.set(key, row); });
+                // Aynı fen kayıt no farklı ilçelerde tekrar edebildiği için anahtar ilçe + fen kayıt no'dur.
+                oldReport.data.forEach(row => { const key = (row[fenKayitNoHeaderOld] != null && row[fenKayitNoHeaderOld] != 0) ? `${String(row[ilceHeaderOld] || '').trim()}|${String(row[fenKayitNoHeaderOld]).trim()}` : String(row[zeminHeaderOld] || ''); if (key) oldReportMap.set(key, row); });
 
-                const fenKayitNoHeaderNew = findHeader(newReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderNew = findHeader(newReport.headers, ['zemin']);
+                const fenKayitNoHeaderNew = findHeader(newReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderNew = findHeader(newReport.headers, ['zemin']); const ilceHeaderNew = findHeader(newReport.headers, ['ilçe']);
                 const newReportMap = new Map();
-                newReport.data.forEach(row => { const key = (row[fenKayitNoHeaderNew] != null && row[fenKayitNoHeaderNew] != 0) ? String(row[fenKayitNoHeaderNew]) : String(row[zeminHeaderNew] || ''); if (key) newReportMap.set(key, row); });
+                newReport.data.forEach(row => { const key = (row[fenKayitNoHeaderNew] != null && row[fenKayitNoHeaderNew] != 0) ? `${String(row[ilceHeaderNew] || '').trim()}|${String(row[fenKayitNoHeaderNew]).trim()}` : String(row[zeminHeaderNew] || ''); if (key) newReportMap.set(key, row); });
 
                 const completed = []; const ongoing = []; const added = [];
                 oldReportMap.forEach((row, key) => { if (!newReportMap.has(key)) completed.push(row); else ongoing.push(newReportMap.get(key)); });
