@@ -502,6 +502,82 @@
             return false;
         };
 
+        // Sitenin ürettiği MEGSİS PDF raporlarını (uyarı tablosu ve MEGSİS personel raporu) okuyup karşılaştırma için satırlara çevirir.
+        const loadPdfJs = () => new Promise((resolve, reject) => {
+            if (window.pdfjsLib) { resolve(window.pdfjsLib); return; }
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            script.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; resolve(window.pdfjsLib); };
+            script.onerror = () => reject(new Error('PDF okuyucu yüklenemedi. İnternet bağlantısını kontrol edin.'));
+            document.head.appendChild(script);
+        });
+        const readMegsisPdfReport = async (file) => {
+            const pdfjsLib = await loadPdfJs();
+            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+            const roleOf = (text, seenFen) => {
+                const t = text.toLowerCase(); // PDF metni Türkçe karaktersizdir; 'I' -> 'i' olmalı ('ı' değil)
+                if (t.startsWith('personel')) return 'personel';
+                if (t.startsWith('f.k. no')) return 'fen';
+                if (t.startsWith('fen kayit')) return seenFen ? 'fen' : 'tarih';
+                if (t.startsWith('ilce')) return 'ilce';
+                if (t.startsWith('islem')) return 'islem';
+                if (t.startsWith('zemin')) return 'zemin';
+                if (t.includes('durum')) return 'durum';
+                if (t.includes('aciklama')) return 'aciklama';
+                if (t.startsWith('bekleme') || t.startsWith('sure')) return 'bekleme';
+                return null;
+            };
+            const records = [];
+            for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+                const page = await pdf.getPage(pageNo);
+                const content = await page.getTextContent();
+                const items = content.items.filter(it => it.str && it.str.trim()).map(it => ({ x: it.transform[4], y: it.transform[5], str: it.str.trim() }));
+                const lines = [];
+                items.sort((a, b) => b.y - a.y || a.x - b.x).forEach(it => {
+                    const line = lines.find(l => Math.abs(l.y - it.y) < 1.5);
+                    if (line) line.items.push(it); else lines.push({ y: it.y, items: [it] });
+                });
+                lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
+                let columns = null; let current = null;
+                const finish = () => { if (current) records.push(current); current = null; };
+                lines.forEach(line => {
+                    const texts = line.items.map(i => i.str);
+                    if (texts[0] && texts[0].startsWith('Personel') && texts.some(t => /^(F\.K\. No|Fen Kayit)/.test(t)) && texts.some(t => t.startsWith('Zemin'))) {
+                        finish();
+                        let seenTarih = false; columns = [];
+                        line.items.forEach(it => { const role = roleOf(it.str, seenTarih); if (role === 'tarih') seenTarih = true; if (role) columns.push({ role, x: it.x }); });
+                        return;
+                    }
+                    if (!columns) return;
+                    const joined = texts.join(' ');
+                    if (/\(Muh\.\) - \d+ is$|Bekleyen: \d+|PERSONEL DETAYI|MEGSIS Is Takip/.test(joined) || (line.items.length === 1 && / - \d+ is$/.test(joined))) { finish(); return; }
+                    const cells = {};
+                    line.items.forEach(it => {
+                        let col = columns[0];
+                        columns.forEach(c => { if (c.x <= it.x + 1.5) col = c; });
+                        cells[col.role] = cells[col.role] ? `${cells[col.role]} ${it.str}` : it.str;
+                    });
+                    const startsRecord = /^\d{4}-\d{2}-\d{2}/.test(cells.tarih || '') || (/^\d+$/.test(cells.fen || '') && !!cells.ilce);
+                    if (startsRecord) { finish(); current = { ...cells }; }
+                    else if (current) { Object.keys(cells).forEach(k => { current[k] = current[k] ? `${current[k]} ${cells[k]}` : cells[k]; }); }
+                });
+                finish();
+            }
+            if (records.length === 0) throw new Error('PDF içinde iş tablosu bulunamadı. Lütfen bu sitenin ürettiği uyarı tablosu veya MEGSİS personel PDF raporunu seçin.');
+            const seen = new Set(); const rows = []; const pdfEngineers = [];
+            records.forEach(rec => {
+                const key = `${rec.ilce || ''}|${rec.fen || ''}`;
+                if (seen.has(key)) return; seen.add(key);
+                const names = String(rec.personel || '').split(',').map(n => n.trim()).filter(Boolean);
+                names.forEach(n => { if (n.includes('(Muh.)')) pdfEngineers.push(n.replace(/\s*\(Muh\.\)\s*/, '').trim()); });
+                rows.push({
+                    'İlçe': rec.ilce || '', 'Fen Kayıt No': rec.fen || '', 'Fen Kayıt Tarihi': rec.tarih || '',
+                    'İşlem': rec.islem || '', 'Zemin': rec.zemin || '', 'Başvuru Durumu': rec.durum || '',
+                    'Görevli Personel': names.map(n => n.replace(/\s*\(Muh\.\)\s*/, '').trim()).join(', ')
+                });
+            });
+            return { rows, headers: ['İlçe', 'Fen Kayıt No', 'Fen Kayıt Tarihi', 'İşlem', 'Zemin', 'Görevli Personel', 'Başvuru Durumu'], pdfEngineers: [...new Set(pdfEngineers)] };
+        };
         const readExcelPromise = (file, isComparison = false) => {
             return new Promise((resolve, reject) => {
                 if (!file) { reject(new Error("Dosya yüklenmedi.")); return; }
@@ -1747,8 +1823,8 @@
         }
 
         function ReportComparison({ engineers, isEngineer }) {
-            const [oldReport, setOldReport] = useState({ data: [], headers: [], name: '' });
-            const [newReport, setNewReport] = useState({ data: [], headers: [], name: '' });
+            const [oldReport, setOldReport] = useState({ data: [], headers: [], name: '', pdfEngineers: [] });
+            const [newReport, setNewReport] = useState({ data: [], headers: [], name: '', pdfEngineers: [] });
             const [comparisonResult, setComparisonResult] = useState(null);
             const [isLoading, setIsLoading] = useState(false);
             const [analyzeEngineersOnly, setAnalyzeEngineersOnly] = useState(false);
@@ -1757,8 +1833,9 @@
                 const inputElement = e.target; const file = inputElement.files[0]; if (!file) return;
                 setIsLoading(true);
                 try {
-                    const { rows, headers } = await readExcelPromise(file, true);
-                    const reportData = { data: rows, headers, name: file.name };
+                    const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+                    const { rows, headers, pdfEngineers } = isPdf ? await readMegsisPdfReport(file) : await readExcelPromise(file, true);
+                    const reportData = { data: rows, headers, name: file.name, pdfEngineers: pdfEngineers || [] };
                     if (reportType === 'old') setOldReport(reportData); else setNewReport(reportData);
                 } catch (err) { alert(`Hata: ${err.message}`); } finally { setIsLoading(false); if (inputElement) inputElement.value = null; }
             };
@@ -1782,6 +1859,7 @@
                 const completed = []; const ongoing = []; const added = [];
                 oldReportMap.forEach((row, key) => { if (!newReportMap.has(key)) completed.push(row); else ongoing.push(newReportMap.get(key)); });
                 newReportMap.forEach((row, key) => { if (!oldReportMap.has(key)) added.push(row); });
+                const personnelComparison = buildPersonnelComparison();
                 
                 if (analyzeEngineersOnly) {
                     const engineerAnalysis = {}; const allEngineers = new Set(engineers.map(normalizeName));
@@ -1798,12 +1876,197 @@
                     processReportForEngineers(completed, oldReport.headers, engineerAnalysis, 'completed');
                     processReportForEngineers(ongoing, newReport.headers, engineerAnalysis, 'ongoing');
                     processReportForEngineers(added, newReport.headers, engineerAnalysis, 'added');
-                    setComparisonResult({ engineerAnalysis });
+                    setComparisonResult({ engineerAnalysis, personnelComparison });
                 } else {
-                     setComparisonResult({ completed: { data: completed, headers: oldReport.headers }, ongoing: { data: ongoing, headers: newReport.headers }, added: { data: added, headers: newReport.headers } });
+                     setComparisonResult({ personnelComparison, completed: { data: completed, headers: oldReport.headers }, ongoing: { data: ongoing, headers: newReport.headers }, added: { data: added, headers: newReport.headers } });
                 }
             };
             
+            // Personel bazlı karşılaştırma: iş, ilçe + fen kayıt no ile eşleştirilir; eski raporda olup yenide olmayan iş tamamlanmış sayılır.
+            const buildPersonnelComparison = () => {
+                const pick = (report) => ({
+                    fen: findHeader(report.headers, ['fen', 'kayıt', 'no']),
+                    ilce: findHeader(report.headers, ['ilçe']),
+                    islem: findHeader(report.headers, ['işlem']),
+                    zemin: findHeader(report.headers, ['zemin']),
+                    personel: findHeader(report.headers, ['personel']),
+                    durum: findHeader(report.headers, ['başvuru', 'durum']),
+                    fenTarih: findHeader(report.headers, ['fen', 'kayıt', 'tarih'])
+                });
+                const toItems = (report) => {
+                    const h = pick(report);
+                    const map = new Map();
+                    report.data.forEach(row => {
+                        const fen = row[h.fen] != null && String(row[h.fen]).trim() !== '' && String(row[h.fen]).trim() !== '0' ? String(row[h.fen]).trim() : '';
+                        const ilce = String(row[h.ilce] || '').trim();
+                        const key = fen ? `${ilce}|${fen}` : `zemin|${String(row[h.zemin] || '').trim()}`;
+                        if (key === 'zemin|') return;
+                        map.set(key, {
+                            fen: fen || '-', ilce, islem: String(row[h.islem] || ''), zemin: String(row[h.zemin] || ''),
+                            durum: String(row[h.durum] || ''), fenTarih: String(row[h.fenTarih] || ''),
+                            personnel: parsePersonnelWithStatus(row[h.personel]).map(x => x.name).filter(Boolean)
+                        });
+                    });
+                    return map;
+                };
+                const oldMap = toItems(oldReport); const newMap = toItems(newReport);
+                const pdfEngineerSet = new Set([...(oldReport.pdfEngineers || []), ...(newReport.pdfEngineers || [])].map(normalizeName));
+                const isEng = (name) => isEngineer(name) || pdfEngineerSet.has(normalizeName(name));
+                const people = {};
+                const add = (item, status) => {
+                    item.personnel.forEach(name => {
+                        if (analyzeEngineersOnly && !isEng(name)) return;
+                        if (!people[name]) people[name] = { name, isEngineer: isEng(name), completed: [], ongoing: [], added: [] };
+                        people[name][status].push(item);
+                    });
+                };
+                oldMap.forEach((item, key) => { if (newMap.has(key)) add({ ...newMap.get(key), oldDurum: item.durum }, 'ongoing'); else add(item, 'completed'); });
+                newMap.forEach((item, key) => { if (!oldMap.has(key)) add(item, 'added'); });
+                const list = Object.values(people).map(p => {
+                    const oldTotal = p.completed.length + p.ongoing.length;
+                    return { ...p, oldTotal, newTotal: p.ongoing.length + p.added.length, rate: oldTotal ? Math.round(p.completed.length * 100 / oldTotal) : 0 };
+                }).sort((a, b) => b.completed.length - a.completed.length || a.name.localeCompare(b.name, 'tr'));
+                let completedCount = 0, ongoingCount = 0, addedCount = 0;
+                oldMap.forEach((_, key) => { if (newMap.has(key)) ongoingCount++; else completedCount++; });
+                newMap.forEach((_, key) => { if (!oldMap.has(key)) addedCount++; });
+                return { list, totals: { oldTotal: oldMap.size, newTotal: newMap.size, completed: completedCount, ongoing: ongoingCount, added: addedCount } };
+            };
+
+            const getComparisonFileBase = () => {
+                const d = new Date();
+                const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                return `Personel_Is_Tamamlama_Raporu${analyzeEngineersOnly ? '_Muhendis' : ''}_${stamp}`;
+            };
+
+            const exportPersonnelComparisonExcel = () => {
+                const pc = comparisonResult && comparisonResult.personnelComparison; if (!pc) return;
+                const wb = XLSX.utils.book_new();
+                const summary = [
+                    ['PERSONEL BAZLI İŞ TAMAMLAMA KARŞILAŞTIRMA RAPORU'],
+                    [`Eski rapor: ${oldReport.name}`], [`Yeni rapor: ${newReport.name}`], [`Rapor tarihi: ${new Date().toLocaleString('tr-TR')}`],
+                    [`Genel: Eski raporda ${pc.totals.oldTotal} iş, tamamlanan ${pc.totals.completed}, devam eden ${pc.totals.ongoing}, yeni eklenen ${pc.totals.added}`],
+                    [],
+                    ['Personel', 'Unvan', 'Eski Rapordaki İş', 'Tamamlanan', 'Devam Eden', 'Yeni Eklenen', 'Yeni Rapordaki İş', 'Tamamlanma Oranı (%)']
+                ];
+                pc.list.forEach(p => summary.push([p.name, p.isEngineer ? 'Mühendis' : 'Personel', p.oldTotal, p.completed.length, p.ongoing.length, p.added.length, p.newTotal, p.rate]));
+                const wsSummary = XLSX.utils.aoa_to_sheet(summary);
+                wsSummary['!cols'] = [{ wch: 30 }, { wch: 12 }, { wch: 18 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 20 }];
+                wsSummary['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }];
+                XLSX.utils.book_append_sheet(wb, wsSummary, 'Özet');
+                const detail = [['Personel', 'Unvan', 'Sonuç', 'Fen Kayıt No', 'Fen Kayıt Tarihi', 'İlçe', 'İşlem', 'Zemin', 'Eski Başvuru Durumu', 'Güncel Başvuru Durumu']];
+                pc.list.forEach(p => {
+                    const unvan = p.isEngineer ? 'Mühendis' : 'Personel';
+                    p.completed.forEach(i => detail.push([p.name, unvan, 'Tamamlandı', i.fen, i.fenTarih, i.ilce, i.islem, i.zemin, i.durum, '-']));
+                    p.ongoing.forEach(i => detail.push([p.name, unvan, 'Devam Ediyor', i.fen, i.fenTarih, i.ilce, i.islem, i.zemin, i.oldDurum || '', i.durum]));
+                    p.added.forEach(i => detail.push([p.name, unvan, 'Yeni Eklendi', i.fen, i.fenTarih, i.ilce, i.islem, i.zemin, '-', i.durum]));
+                });
+                const wsDetail = XLSX.utils.aoa_to_sheet(detail);
+                wsDetail['!cols'] = [{ wch: 28 }, { wch: 11 }, { wch: 14 }, { wch: 12 }, { wch: 20 }, { wch: 14 }, { wch: 40 }, { wch: 40 }, { wch: 24 }, { wch: 24 }];
+                wsDetail['!autofilter'] = { ref: `A1:J${detail.length}` };
+                XLSX.utils.book_append_sheet(wb, wsDetail, 'Detay');
+                XLSX.writeFile(wb, `${getComparisonFileBase()}.xlsx`);
+            };
+
+            const exportPersonnelComparisonPdf = () => {
+                const pc = comparisonResult && comparisonResult.personnelComparison; if (!pc) return;
+                const doc = new window.jspdf.jsPDF('l');
+                const tr = (str) => String(str == null ? '' : str)
+                    .replace(/Ğ/g, 'G').replace(/ğ/g, 'g').replace(/Ü/g, 'U').replace(/ü/g, 'u')
+                    .replace(/Ş/g, 'S').replace(/ş/g, 's').replace(/İ/g, 'I').replace(/ı/g, 'i')
+                    .replace(/Ö/g, 'O').replace(/ö/g, 'o').replace(/Ç/g, 'C').replace(/ç/g, 'c');
+                const blue = [29, 78, 216], navy = [11, 37, 69];
+                const footer = () => {
+                    const h = doc.internal.pageSize.getHeight();
+                    doc.setFontSize(7); doc.setTextColor(101, 117, 139);
+                    doc.text(tr('MEGSIS Is Takip - Personel Is Tamamlama Raporu'), 14, h - 7);
+                    doc.text(String(doc.internal.getNumberOfPages()), 283, h - 7, { align: 'right' });
+                };
+
+                // Kapak başlığı
+                doc.setFillColor(...navy); doc.rect(0, 0, 297, 34, 'F');
+                doc.setFillColor(...blue); doc.rect(0, 34, 297, 2, 'F');
+                doc.setFontSize(18); doc.setTextColor(255, 255, 255);
+                doc.text(tr('PERSONEL BAZLI IS TAMAMLAMA KARSILASTIRMA RAPORU'), 14, 15);
+                doc.setFontSize(8.5); doc.setTextColor(205, 220, 235);
+                doc.text(tr(`Eski rapor: ${oldReport.name}   >>   Yeni rapor: ${newReport.name}`), 14, 23);
+                doc.text(tr(`Rapor tarihi: ${new Date().toLocaleString('tr-TR')}   |   Kapsam: ${analyzeEngineersOnly ? 'Sadece Muhendisler' : 'Tum Personel'}   |   Eslestirme: Ilce + Fen Kayit No`), 14, 29);
+
+                const t = pc.totals;
+                const genelOran = t.oldTotal ? Math.round(t.completed * 100 / t.oldTotal) : 0;
+                const kpis = [
+                    { label: 'ESKI RAPORDAKI IS', value: t.oldTotal, color: [20, 108, 148] },
+                    { label: 'TAMAMLANAN', value: t.completed, color: [22, 163, 74] },
+                    { label: 'DEVAM EDEN', value: t.ongoing, color: [234, 179, 8] },
+                    { label: 'YENI EKLENEN', value: t.added, color: [249, 115, 22] },
+                    { label: 'TAMAMLANMA ORANI', value: `%${genelOran}`, color: blue }
+                ];
+                kpis.forEach((k, i) => {
+                    const x = 14 + i * 54.4;
+                    doc.setFillColor(255, 255, 255); doc.setDrawColor(217, 226, 236);
+                    doc.roundedRect(x, 42, 51, 24, 2.5, 2.5, 'FD');
+                    doc.setFillColor(...k.color); doc.rect(x, 63.5, 51, 2.5, 'F');
+                    doc.setFontSize(6.8); doc.setTextColor(101, 117, 139); doc.text(tr(k.label), x + 5, 49);
+                    doc.setFontSize(16); doc.setTextColor(...k.color); doc.text(String(k.value), x + 5, 59);
+                });
+
+                doc.setFontSize(11); doc.setTextColor(...navy);
+                doc.text(tr('PERSONEL OZETI'), 14, 76);
+                doc.autoTable({
+                    startY: 79,
+                    head: [[tr('Personel'), tr('Eski Rapordaki Is'), tr('Tamamlanan'), tr('Devam Eden'), tr('Yeni Eklenen'), tr('Yeni Rapordaki Is'), tr('Tamamlanma Orani')]],
+                    body: pc.list.map(p => [tr(p.name + (p.isEngineer ? ' (Muh.)' : '')), p.oldTotal, p.completed.length, p.ongoing.length, p.added.length, p.newTotal, `%${p.rate}`]),
+                    theme: 'striped',
+                    styles: { fontSize: 8, cellPadding: 1.8, halign: 'center' },
+                    headStyles: { fillColor: navy, halign: 'center' },
+                    columnStyles: { 0: { halign: 'left', cellWidth: 70 } },
+                    margin: { bottom: 12 },
+                    didParseCell: (data) => {
+                        if (data.section !== 'body') return;
+                        if (data.column.index === 0 && pc.list[data.row.index] && pc.list[data.row.index].isEngineer) { data.cell.styles.textColor = blue; data.cell.styles.fontStyle = 'bold'; }
+                        if (data.column.index === 2) { data.cell.styles.textColor = [22, 101, 52]; data.cell.styles.fontStyle = 'bold'; }
+                        if (data.column.index === 6) {
+                            const rate = pc.list[data.row.index] ? pc.list[data.row.index].rate : 0;
+                            data.cell.styles.fontStyle = 'bold';
+                            data.cell.styles.fillColor = rate >= 50 ? [220, 252, 231] : (rate >= 25 ? [254, 249, 195] : [254, 226, 226]);
+                            data.cell.styles.textColor = rate >= 50 ? [22, 101, 52] : (rate >= 25 ? [133, 77, 14] : [153, 27, 27]);
+                        }
+                    },
+                    didDrawPage: footer
+                });
+
+                // Detay: personeller ayrı sayfa açılmadan şeritle ayrılır
+                doc.addPage();
+                doc.setFillColor(...navy); doc.rect(0, 0, 297, 18, 'F');
+                doc.setFontSize(13); doc.setTextColor(255, 255, 255);
+                doc.text(tr('PERSONEL DETAYI - IS BAZINDA SONUCLAR'), 14, 12);
+                const statusStyle = { 'Tamamlandi': [[220, 252, 231], [22, 101, 52]], 'Devam Ediyor': [[254, 249, 195], [133, 77, 14]], 'Yeni Eklendi': [[255, 237, 213], [154, 52, 18]] };
+                const body = [];
+                pc.list.forEach(p => {
+                    body.push([{ content: tr(`${p.name}${p.isEngineer ? ' (Muh.)' : ''}   |   Tamamlanan: ${p.completed.length}   Devam Eden: ${p.ongoing.length}   Yeni Eklenen: ${p.added.length}   Tamamlanma: %${p.rate}`), colSpan: 8, styles: { fillColor: p.isEngineer ? blue : navy, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 } }]);
+                    p.completed.forEach(i => body.push([tr('Tamamlandi'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), tr(i.durum), '-']));
+                    p.ongoing.forEach(i => body.push([tr('Devam Ediyor'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), tr(i.oldDurum || ''), tr(i.durum)]));
+                    p.added.forEach(i => body.push([tr('Yeni Eklendi'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), '-', tr(i.durum)]));
+                });
+                doc.autoTable({
+                    startY: 24,
+                    head: [[tr('Sonuc'), tr('F.K. No'), tr('Fen Kayit Tar.'), tr('Ilce'), tr('Islem'), tr('Zemin'), tr('Eski Durum'), tr('Guncel Durum')]],
+                    body,
+                    theme: 'striped',
+                    rowPageBreak: 'avoid',
+                    styles: { fontSize: 7.3, cellPadding: 1.4, overflow: 'linebreak' },
+                    headStyles: { fillColor: [7, 89, 133] },
+                    columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 16 }, 2: { cellWidth: 24 }, 3: { cellWidth: 22 }, 4: { cellWidth: 55 }, 5: { cellWidth: 'auto' }, 6: { cellWidth: 32 }, 7: { cellWidth: 32 } },
+                    margin: { bottom: 12 },
+                    didParseCell: (data) => {
+                        if (data.section !== 'body' || data.column.index !== 0) return;
+                        const st = statusStyle[data.cell.text.join(' ')];
+                        if (st) { data.cell.styles.fillColor = st[0]; data.cell.styles.textColor = st[1]; data.cell.styles.fontStyle = 'bold'; }
+                    },
+                    didDrawPage: footer
+                });
+                doc.save(`${getComparisonFileBase()}.pdf`);
+            };
+
             const exportComparisonToExcel = (data, headers, fileName) => {
                 if (data.length === 0) return;
                 const ws = XLSX.utils.json_to_sheet(data, { header: headers }); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Rapor"); XLSX.writeFile(wb, `${fileName}.xlsx`);
@@ -1836,11 +2099,24 @@
                  <div className="report-comparison-container">
                     <div className="report-comparison-header"><h3>Rapor Karşılaştırma</h3></div>
                     <div className="report-comparison-inputs">
-                        <div className="control-group"><label>Eski Rapor</label><input type="file" onChange={(e) => handleFileChange(e, 'old')} accept=".xlsx, .xls" /><span>Seçilen: {oldReport.name}</span></div>
-                        <div className="control-group"><label>Yeni Rapor</label><input type="file" onChange={(e) => handleFileChange(e, 'new')} accept=".xlsx, .xls" /><span>Seçilen: {newReport.name}</span></div>
+                        <div className="control-group"><label>Eski Rapor</label><input type="file" onChange={(e) => handleFileChange(e, 'old')} accept=".xlsx, .xls, .pdf" /><span>Seçilen: {oldReport.name}</span></div>
+                        <div className="control-group"><label>Yeni Rapor</label><input type="file" onChange={(e) => handleFileChange(e, 'new')} accept=".xlsx, .xls, .pdf" /><span>Seçilen: {newReport.name}</span></div>
                     </div>
                      <div style={{textAlign: 'center', margin: '15px 0'}}><label style={{display: 'inline-flex', alignItems: 'center', cursor: 'pointer'}}><input type="checkbox" checked={analyzeEngineersOnly} onChange={() => { setAnalyzeEngineersOnly(!analyzeEngineersOnly); setComparisonResult(null); }} /> Sadece Mühendisleri Analiz Et</label></div>
                     <div className="report-comparison-actions"><button onClick={handleCompare} disabled={isLoading || oldReport.data.length === 0 || newReport.data.length === 0}>{isLoading ? 'Yükleniyor...' : 'Karşılaştır'}</button></div>
+                    {comparisonResult && comparisonResult.personnelComparison && (
+                        <div style={{margin: '20px auto 10px', maxWidth: '720px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '14px 16px', textAlign: 'center'}}>
+                            <h4 style={{margin: '0 0 6px', color: '#1e3a8a'}}>Personel Bazlı İş Tamamlama Raporu</h4>
+                            <p style={{margin: '0 0 12px', fontSize: '0.88rem', color: '#1e40af'}}>
+                                Eski raporda {comparisonResult.personnelComparison.totals.oldTotal} iş · Tamamlanan {comparisonResult.personnelComparison.totals.completed} · Devam eden {comparisonResult.personnelComparison.totals.ongoing} · Yeni eklenen {comparisonResult.personnelComparison.totals.added} · {comparisonResult.personnelComparison.list.length} {analyzeEngineersOnly ? 'mühendis' : 'personel'}
+                            </p>
+                            <div style={{display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap'}}>
+                                <button className="export-btn" style={{backgroundColor: '#e11d48'}} onClick={exportPersonnelComparisonPdf}>PDF Raporu İndir</button>
+                                <button className="excel-btn" style={{backgroundColor: '#15803d'}} onClick={exportPersonnelComparisonExcel}>Excel Raporu İndir</button>
+                            </div>
+                            <p style={{margin: '10px 0 0', fontSize: '0.78rem', color: '#475569'}}>İşler ilçe + fen kayıt no ile eşleştirilir. Eski raporda olup yeni raporda bulunmayan iş tamamlanmış sayılır.</p>
+                        </div>
+                    )}
                     {comparisonResult && (
                         analyzeEngineersOnly ? (
                             <div style={{textAlign: 'center', marginTop: '20px'}}>
