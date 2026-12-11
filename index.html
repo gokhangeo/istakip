@@ -1925,8 +1925,8 @@
                 newMap.forEach((item, key) => { if (!oldMap.has(key)) add(item, 'added'); });
                 const list = Object.values(people).map(p => {
                     const oldTotal = p.completed.length + p.ongoing.length;
-                    return { ...p, oldTotal, newTotal: p.ongoing.length + p.added.length, rate: oldTotal ? Math.round(p.completed.length * 100 / oldTotal) : 0 };
-                }).sort((a, b) => b.completed.length - a.completed.length || a.name.localeCompare(b.name, 'tr'));
+                    return { ...p, oldTotal, newTotal: p.ongoing.length + p.added.length, rate: oldTotal ? Math.round(p.completed.length * 100 / oldTotal) : null };
+                }).sort((a, b) => (a.oldTotal === 0) - (b.oldTotal === 0) || b.completed.length - a.completed.length || a.name.localeCompare(b.name, 'tr'));
                 let completedCount = 0, ongoingCount = 0, addedCount = 0;
                 oldMap.forEach((_, key) => { if (newMap.has(key)) ongoingCount++; else completedCount++; });
                 newMap.forEach((_, key) => { if (!oldMap.has(key)) addedCount++; });
@@ -1949,7 +1949,12 @@
                     [],
                     ['Personel', 'Unvan', 'Eski Rapordaki İş', 'Tamamlanan', 'Devam Eden', 'Yeni Eklenen', 'Yeni Rapordaki İş', 'Tamamlanma Oranı (%)']
                 ];
-                pc.list.forEach(p => summary.push([p.name, p.isEngineer ? 'Mühendis' : 'Personel', p.oldTotal, p.completed.length, p.ongoing.length, p.added.length, p.newTotal, p.rate]));
+                pc.list.filter(p => p.oldTotal > 0).forEach(p => summary.push([p.name, p.isEngineer ? 'Mühendis' : 'Personel', p.oldTotal, p.completed.length, p.ongoing.length, p.added.length, p.newTotal, p.rate]));
+                const newOnly = pc.list.filter(p => p.oldTotal === 0);
+                if (newOnly.length > 0) {
+                    summary.push([], ['Eski raporda işi olmayanlar (yalnızca yeni iş alanlar - tamamlanma oranı hesaplanmaz)']);
+                    newOnly.forEach(p => summary.push([p.name, p.isEngineer ? 'Mühendis' : 'Personel', 0, 0, 0, p.added.length, p.newTotal, 'Yeni iş']));
+                }
                 const wsSummary = XLSX.utils.aoa_to_sheet(summary);
                 wsSummary['!cols'] = [{ wch: 30 }, { wch: 12 }, { wch: 18 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 20 }];
                 wsSummary['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }];
@@ -2012,10 +2017,17 @@
 
                 doc.setFontSize(11); doc.setTextColor(...navy);
                 doc.text(tr('PERSONEL OZETI'), 14, 76);
+                // Eski raporda işi olmayanlar (yalnızca yeni iş alanlar) ayrı bölümde, oran yerine "Yeni is" ile gösterilir.
+                const summaryRows = pc.list.filter(p => p.oldTotal > 0).map(p => ({ p }));
+                const newOnlyPeople = pc.list.filter(p => p.oldTotal === 0);
+                if (newOnlyPeople.length > 0) {
+                    summaryRows.push({ band: 'Eski raporda isi olmayanlar - yalnizca yeni is alanlar (tamamlanma orani hesaplanmaz)' });
+                    newOnlyPeople.forEach(p => summaryRows.push({ p }));
+                }
                 doc.autoTable({
                     startY: 79,
                     head: [[tr('Personel'), tr('Eski Rapordaki Is'), tr('Tamamlanan'), tr('Devam Eden'), tr('Yeni Eklenen'), tr('Yeni Rapordaki Is'), tr('Tamamlanma Orani')]],
-                    body: pc.list.map(p => [tr(p.name + (p.isEngineer ? ' (Muh.)' : '')), p.oldTotal, p.completed.length, p.ongoing.length, p.added.length, p.newTotal, `%${p.rate}`]),
+                    body: summaryRows.map(x => x.band ? [{ content: tr(x.band), colSpan: 7, styles: { fillColor: [100, 116, 139], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'left' } }] : [tr(x.p.name + (x.p.isEngineer ? ' (Muh.)' : '')), x.p.oldTotal, x.p.completed.length, x.p.ongoing.length, x.p.added.length, x.p.newTotal, x.p.rate === null ? tr('Yeni is') : `%${x.p.rate}`]),
                     theme: 'striped',
                     styles: { fontSize: 8, cellPadding: 1.8, halign: 'center' },
                     headStyles: { fillColor: navy, halign: 'center' },
@@ -2023,10 +2035,13 @@
                     margin: { bottom: 12 },
                     didParseCell: (data) => {
                         if (data.section !== 'body') return;
-                        if (data.column.index === 0 && pc.list[data.row.index] && pc.list[data.row.index].isEngineer) { data.cell.styles.textColor = blue; data.cell.styles.fontStyle = 'bold'; }
+                        const entry = summaryRows[data.row.index];
+                        if (!entry || entry.band) return;
+                        if (data.column.index === 0 && entry.p.isEngineer) { data.cell.styles.textColor = blue; data.cell.styles.fontStyle = 'bold'; }
                         if (data.column.index === 2) { data.cell.styles.textColor = [22, 101, 52]; data.cell.styles.fontStyle = 'bold'; }
+                        if (data.column.index === 6 && entry.p.rate === null) { data.cell.styles.fillColor = [241, 245, 249]; data.cell.styles.textColor = [71, 85, 105]; data.cell.styles.fontStyle = 'italic'; return; }
                         if (data.column.index === 6) {
-                            const rate = pc.list[data.row.index] ? pc.list[data.row.index].rate : 0;
+                            const rate = entry.p.rate;
                             data.cell.styles.fontStyle = 'bold';
                             data.cell.styles.fillColor = rate >= 50 ? [220, 252, 231] : (rate >= 25 ? [254, 249, 195] : [254, 226, 226]);
                             data.cell.styles.textColor = rate >= 50 ? [22, 101, 52] : (rate >= 25 ? [133, 77, 14] : [153, 27, 27]);
@@ -2043,7 +2058,7 @@
                 const statusStyle = { 'Tamamlandi': [[220, 252, 231], [22, 101, 52]], 'Devam Ediyor': [[254, 249, 195], [133, 77, 14]], 'Yeni Eklendi': [[255, 237, 213], [154, 52, 18]] };
                 const body = [];
                 pc.list.forEach(p => {
-                    body.push([{ content: tr(`${p.name}${p.isEngineer ? ' (Muh.)' : ''}   |   Tamamlanan: ${p.completed.length}   Devam Eden: ${p.ongoing.length}   Yeni Eklenen: ${p.added.length}   Tamamlanma: %${p.rate}`), colSpan: 8, styles: { fillColor: p.isEngineer ? blue : navy, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 } }]);
+                    body.push([{ content: tr(`${p.name}${p.isEngineer ? ' (Muh.)' : ''}   |   Tamamlanan: ${p.completed.length}   Devam Eden: ${p.ongoing.length}   Yeni Eklenen: ${p.added.length}   ${p.rate === null ? 'Yeni is' : `Tamamlanma: %${p.rate}`}`), colSpan: 8, styles: { fillColor: p.isEngineer ? blue : navy, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 } }]);
                     p.completed.forEach(i => body.push([tr('Tamamlandi'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), tr(i.durum), '-']));
                     p.ongoing.forEach(i => body.push([tr('Devam Ediyor'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), tr(i.oldDurum || ''), tr(i.durum)]));
                     p.added.forEach(i => body.push([tr('Yeni Eklendi'), i.fen, tr(i.fenTarih), tr(i.ilce), tr(i.islem), tr(formatZemin(i.zemin)), '-', tr(i.durum)]));
@@ -2075,15 +2090,18 @@
 
             const exportEngineerAnalysisToExcel = () => {
                 if (!comparisonResult || !comparisonResult.engineerAnalysis) return;
-                const wb = XLSX.utils.book_new(); const summaryData = [["Mühendis", "Eski Rapordaki İş", "Tamamlanan", "Devam Eden", "Yeni Eklenen", "Yeni Rapordaki İş"]];
+                const wb = XLSX.utils.book_new(); const summaryData = [["Mühendis", "Eski Rapordaki İş", "Tamamlanan", "Devam Eden", "Yeni Eklenen", "Yeni Rapordaki İş", "Tamamlanma Oranı (%)"]]; const newOnlyRows = [];
 
                 Object.keys(comparisonResult.engineerAnalysis).sort((a,b) => a.localeCompare(b, 'tr')).forEach(engineerName => {
                         const analysis = comparisonResult.engineerAnalysis[engineerName];
                         // Eski rapordaki iş = tamamlanan + devam eden; yeni rapordaki iş = devam eden + yeni eklenen
-                        summaryData.push([engineerName, analysis.completed.length + analysis.ongoing.length, analysis.completed.length, analysis.ongoing.length, analysis.added.length, analysis.ongoing.length + analysis.added.length]);
+                        const oldCount = analysis.completed.length + analysis.ongoing.length;
+                        const rowData = [engineerName, oldCount, analysis.completed.length, analysis.ongoing.length, analysis.added.length, analysis.ongoing.length + analysis.added.length, oldCount ? Math.round(analysis.completed.length * 100 / oldCount) : 'Yeni iş'];
+                        if (oldCount) summaryData.push(rowData); else newOnlyRows.push(rowData);
                 });
+                if (newOnlyRows.length > 0) { summaryData.push([], ["Eski raporda işi olmayanlar (yalnızca yeni iş alanlar - tamamlanma oranı hesaplanmaz)"], ...newOnlyRows); }
                 
-                const wsSummary = XLSX.utils.aoa_to_sheet(summaryData); wsSummary['!cols'] = [ { wch: 30 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 18 } ]; XLSX.utils.book_append_sheet(wb, wsSummary, "Özet");
+                const wsSummary = XLSX.utils.aoa_to_sheet(summaryData); wsSummary['!cols'] = [ { wch: 30 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 18 }, { wch: 20 } ]; XLSX.utils.book_append_sheet(wb, wsSummary, "Özet");
                 
                 Object.keys(comparisonResult.engineerAnalysis).forEach(engineerName => {
                     const analysis = comparisonResult.engineerAnalysis[engineerName]; const sheetData = []; const headers = new Set([...oldReport.headers, ...newReport.headers]);
