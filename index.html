@@ -522,7 +522,7 @@
             for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
                 const page = await pdf.getPage(pageNo);
                 const content = await page.getTextContent();
-                const items = content.items.filter(it => it.str?.trim()).map(it => ({
+                const items = content.items.filter(it => it.str && it.str.trim()).map(it => ({
                     x: it.transform[4], y: it.transform[5], str: it.str.trim()
                 }));
                 if (items.length) hasText = true;
@@ -534,7 +534,7 @@
                 });
                 let current, district, pendingFen;
                 const finish = () => {
-                    if (current?.ilce && number.test(current.fen || '')) records.push(current);
+                    if (current && current.ilce && number.test(current.fen || '')) records.push(current);
                     current = null;
                 };
                 for (const line of lines) {
@@ -565,8 +565,8 @@
                         }
                         if (packed) {
                             const pair = packed === 'first'
-                                ? /^([\p{L} ]+)\s+(\d+(?:[/-]\d+)?)$/u.exec(single)
-                                : /^(\d+(?:[/-]\d+)?)\s+([\p{L} ]+)$/u.exec(single);
+                                ? /^([A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû ]+)\s+(\d+(?:[/-]\d+)?)$/.exec(single)
+                                : /^(\d+(?:[/-]\d+)?)\s+([A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû ]+)$/.exec(single);
                             if (pair) {
                                 const [,ilce,fen] = packed === 'first' ? pair : [null,pair[2],pair[1]];
                                 records.push({ilce,fen});
