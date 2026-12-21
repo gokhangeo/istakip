@@ -502,7 +502,7 @@
             return false;
         };
 
-        // Sitenin ürettiği MEGSİS PDF raporlarını (uyarı tablosu ve MEGSİS personel raporu) okuyup karşılaştırma için satırlara çevirir.
+        // PDF tablolarını ve etiketli ilçe / fen kayıt çiftlerini okur.
         const loadPdfJs = () => new Promise((resolve, reject) => {
             if (window.pdfjsLib) { resolve(window.pdfjsLib); return; }
             const script = document.createElement('script');
@@ -514,59 +514,116 @@
         const readMegsisPdfReport = async (file) => {
             const pdfjsLib = await loadPdfJs();
             const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-            const roleOf = (text, seenFen) => {
-                const t = text.toLowerCase(); // PDF metni Türkçe karaktersizdir; 'I' -> 'i' olmalı ('ı' değil)
-                if (t.startsWith('personel')) return 'personel';
-                if (t.startsWith('f.k. no')) return 'fen';
-                if (t.startsWith('fen kayit')) return seenFen ? 'fen' : 'tarih';
-                if (t.startsWith('ilce')) return 'ilce';
-                if (t.startsWith('islem')) return 'islem';
-                if (t.startsWith('zemin')) return 'zemin';
-                if (t.includes('durum')) return 'durum';
-                if (t.includes('aciklama')) return 'aciklama';
-                if (t.startsWith('bekleme') || t.startsWith('sure')) return 'bekleme';
-                return null;
-            };
+            const clean = str => normalizeHeader(str).replace(/[.:]/g, '').trim();
+            const fenLabel = /^(?:f\s*k|fen(?:\s*kayit)?)(?:\s*(?:no|numarasi|numara))?$/;
+            const number = /^(?:\d{4}\s*[/–-]\s*)?\d+$/;
             const records = [];
+            let columns, packed, hasText = false;
             for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
                 const page = await pdf.getPage(pageNo);
                 const content = await page.getTextContent();
-                const items = content.items.filter(it => it.str && it.str.trim()).map(it => ({ x: it.transform[4], y: it.transform[5], str: it.str.trim() }));
+                const items = content.items.filter(it => it.str?.trim()).map(it => ({
+                    x: it.transform[4], y: it.transform[5], str: it.str.trim()
+                }));
+                if (items.length) hasText = true;
                 const lines = [];
-                items.sort((a, b) => b.y - a.y || a.x - b.x).forEach(it => {
-                    const line = lines.find(l => Math.abs(l.y - it.y) < 1.5);
-                    if (line) line.items.push(it); else lines.push({ y: it.y, items: [it] });
+                items.sort((a,b) => b.y - a.y || a.x - b.x).forEach(it => {
+                    const last = lines[lines.length - 1];
+                    if (last && last.y - it.y < 2.5) last.items.push(it);
+                    else lines.push({ y: it.y, items: [it] });
                 });
-                lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
-                let columns = null; let current = null;
-                const finish = () => { if (current) records.push(current); current = null; };
-                lines.forEach(line => {
-                    const texts = line.items.map(i => i.str);
-                    if (texts[0] && texts[0].startsWith('Personel') && texts.some(t => /^(F\.K\. No|Fen Kayit)/.test(t)) && texts.some(t => t.startsWith('Zemin'))) {
+                let current, district, pendingFen;
+                const finish = () => {
+                    if (current?.ilce && number.test(current.fen || '')) records.push(current);
+                    current = null;
+                };
+                for (const line of lines) {
+                    line.items.sort((a,b) => a.x - b.x);
+                    const joined = line.items.map(it => it.str).join(' ');
+                    const label = normalizeHeader(joined);
+                    const single = joined.replace(/\s+/g, ' ');
+                    const place = /ilce(?:si)?\s*:\s*([a-z]+(?:\s+[a-z]+)*?)(?=\s+(?:fen|f\.?\s*k\.?|\S+\s*:)|$|[,;|])/.exec(label);
+                    const id = /(?:fen(?:\s*kayit)?|f\.?\s*k\.?)(?:\s*(?:no\.?|numarasi))?\s*:\s*((?:\d{4}\s*[/-]\s*)?\d+)(?![\d.])/.exec(label);
+                    if (place || id) {
                         finish();
-                        let seenTarih = false; columns = [];
-                        line.items.forEach(it => { const role = roleOf(it.str, seenTarih); if (role === 'tarih') seenTarih = true; if (role) columns.push({ role, x: it.x }); });
-                        return;
+                        columns = packed = null;
+                        if (place) district = single.slice(place.index + place[0].length - place[1].length, place.index + place[0].length);
+                        if (id) pendingFen = id[1];
+                        if (district && pendingFen) {
+                            records.push({ilce: district, fen: pendingFen});
+                            pendingFen = district = null;
+                        }
+                        continue;
                     }
-                    if (!columns) return;
-                    const joined = texts.join(' ');
-                    if (/\(Muh\.\) - \d+ is$|Bekleyen: \d+|PERSONEL DETAYI|MEGSIS Is Takip/.test(joined) || (line.items.length === 1 && / - \d+ is$/.test(joined))) { finish(); return; }
+                    if (line.items.length === 1) {
+                        const heading = clean(joined);
+                        if (/^ilce (?:fen kayit|fk)(?: no)?$|^(?:fen kayit|fk)(?: no)? ilce$/.test(heading)) {
+                            finish();
+                            packed = heading.startsWith('ilce') ? 'first' : 'last';
+                            columns = null;
+                            continue;
+                        }
+                        if (packed) {
+                            const pair = packed === 'first'
+                                ? /^([\p{L} ]+)\s+(\d+(?:[/-]\d+)?)$/u.exec(single)
+                                : /^(\d+(?:[/-]\d+)?)\s+([\p{L} ]+)$/u.exec(single);
+                            if (pair) {
+                                const [,ilce,fen] = packed === 'first' ? pair : [null,pair[2],pair[1]];
+                                records.push({ilce,fen});
+                                continue;
+                            }
+                        }
+                    }
+                    // PDF.js can split a single heading across several text items.
+                    const headers = [];
+                    for (let i = 0; i < line.items.length; i++) {
+                        const item = line.items[i];
+                        let role = 'other';
+                        for (let n = Math.min(4, line.items.length-i); n; n--) {
+                            const t = clean(line.items.slice(i,i+n).map(it => it.str).join(' '));
+                            if (/^fen\s*kayit\s*tar(?:ihi)?$/.test(t)) role = 'tarih';
+                            else if (fenLabel.test(t)) role = 'fen';
+                            else if (/^ilce(?:si| adi)?$/.test(t)) role = 'ilce';
+                            else if (/^(?:gorevli )?personel$/.test(t)) role = 'personel';
+                            else if (/^(?:basvuru )?durumu?$/.test(t)) role = 'durum';
+                            else if (/^(islem|zemin)$/.test(t)) role = t;
+                            else continue;
+                            i += n-1;
+                            break;
+                        }
+                        headers.push({role, x:item.x});
+                    }
+                    if (headers.some(h => h.role === 'fen') && headers.some(h => h.role === 'ilce')) {
+                        finish();
+                        packed = null;
+                        columns = headers;
+                        continue;
+                    }
+                    if (!columns) continue;
+                    if (/bekleyen:|personel detayi|megsis is takip| - \d+ is$|^sayfa\b/.test(label)) { finish(); continue; }
                     const cells = {};
-                    line.items.forEach(it => {
-                        let col = columns[0];
-                        columns.forEach(c => { if (c.x <= it.x + 1.5) col = c; });
-                        cells[col.role] = cells[col.role] ? `${cells[col.role]} ${it.str}` : it.str;
-                    });
-                    const startsRecord = /^\d{4}-\d{2}-\d{2}/.test(cells.tarih || '') || (/^\d+$/.test(cells.fen || '') && !!cells.ilce);
-                    if (startsRecord) { finish(); current = { ...cells }; }
-                    else if (current) { Object.keys(cells).forEach(k => { current[k] = current[k] ? `${current[k]} ${cells[k]}` : cells[k]; }); }
-                });
+                    for (const it of line.items) {
+                        const col = columns.filter(c => c.x <= it.x + 2).pop() || columns[0];
+                        cells[col.role] = [cells[col.role], it.str].filter(Boolean).join(' ');
+                    }
+                    if (number.test(cells.fen || '') && cells.ilce) {
+                        finish();
+                        current = cells;
+                    } else if (current) {
+                        for (const k of ['personel','zemin','islem','durum']) {
+                            if (cells[k]) current[k] = [current[k], cells[k]].filter(Boolean).join(' ');
+                        }
+                    }
+                }
                 finish();
             }
-            if (records.length === 0) throw new Error('PDF içinde iş tablosu bulunamadı. Lütfen bu sitenin ürettiği uyarı tablosu veya MEGSİS personel PDF raporunu seçin.');
+            if (!records.length) throw new Error(hasText
+                ? 'PDF içinde eşleştirilebilen ilçe ve fen kayıt numarası bulunamadı.'
+                : 'PDF metni okunamadı. Taranmış belgeler için önce metin tanıma (OCR) uygulayın.');
             const seen = new Set(); const rows = []; const pdfEngineers = [];
             records.forEach(rec => {
-                const key = `${rec.ilce || ''}|${rec.fen || ''}`;
+                rec.fen = rec.fen.replace(/\s/g, '');
+                const key = `${normalizeHeader(rec.ilce)}|${rec.fen}`;
                 if (seen.has(key)) return; seen.add(key);
                 const names = String(rec.personel || '').split(',').map(n => n.trim()).filter(Boolean);
                 names.forEach(n => { if (n.includes('(Muh.)')) pdfEngineers.push(n.replace(/\s*\(Muh\.\)\s*/, '').trim()); });
@@ -1856,11 +1913,11 @@
                 const fenKayitNoHeaderOld = findHeader(oldReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderOld = findHeader(oldReport.headers, ['zemin']); const ilceHeaderOld = findHeader(oldReport.headers, ['ilçe']); const personelHeaderOld = findHeader(oldReport.headers, ['personel']);
                 const oldReportMap = new Map();
                 // Aynı fen kayıt no farklı ilçelerde tekrar edebildiği için anahtar ilçe + fen kayıt no'dur.
-                oldReport.data.forEach(row => { const key = (row[fenKayitNoHeaderOld] != null && row[fenKayitNoHeaderOld] != 0) ? `${String(row[ilceHeaderOld] || '').trim()}|${String(row[fenKayitNoHeaderOld]).trim()}` : String(row[zeminHeaderOld] || ''); if (key) oldReportMap.set(key, row); });
+                oldReport.data.forEach(row => { const key = (row[fenKayitNoHeaderOld] != null && row[fenKayitNoHeaderOld] != 0) ? `${normalizeHeader(String(row[ilceHeaderOld] || ''))}|${String(row[fenKayitNoHeaderOld]).trim()}` : String(row[zeminHeaderOld] || ''); if (key) oldReportMap.set(key, row); });
 
                 const fenKayitNoHeaderNew = findHeader(newReport.headers, ['fen', 'kayıt', 'no']); const zeminHeaderNew = findHeader(newReport.headers, ['zemin']); const ilceHeaderNew = findHeader(newReport.headers, ['ilçe']);
                 const newReportMap = new Map();
-                newReport.data.forEach(row => { const key = (row[fenKayitNoHeaderNew] != null && row[fenKayitNoHeaderNew] != 0) ? `${String(row[ilceHeaderNew] || '').trim()}|${String(row[fenKayitNoHeaderNew]).trim()}` : String(row[zeminHeaderNew] || ''); if (key) newReportMap.set(key, row); });
+                newReport.data.forEach(row => { const key = (row[fenKayitNoHeaderNew] != null && row[fenKayitNoHeaderNew] != 0) ? `${normalizeHeader(String(row[ilceHeaderNew] || ''))}|${String(row[fenKayitNoHeaderNew]).trim()}` : String(row[zeminHeaderNew] || ''); if (key) newReportMap.set(key, row); });
 
                 const completed = []; const ongoing = []; const added = [];
                 oldReportMap.forEach((row, key) => { if (!newReportMap.has(key)) completed.push(row); else ongoing.push(newReportMap.get(key)); });
