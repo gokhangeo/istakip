@@ -3089,7 +3089,7 @@
             };
             const handleDistrictReport = () => {
                 if (!validatePeriod()) return;
-                if (districtExportFormat === 'pdf') handleExportEbysPdf('district');
+                if (districtExportFormat !== 'excel') handleExportEbysPdf('district', districtExportFormat === 'summary');
                 else setReportReady('district');
             };
             
@@ -3209,7 +3209,7 @@
                 const keySayi = keys.find(k => normalizeHeader(k) === 'sayı') || keys.find(k => normalizeHeader(k).includes('sayı')) || 'Sayı';
                 const keyTarih = keys.find(k => normalizeHeader(k) === 'tarih') || keys.find(k => normalizeHeader(k).includes('tarih')) || 'Tarih';
                 const keyKonu = keys.find(k => normalizeHeader(k) === 'konu') || keys.find(k => normalizeHeader(k).includes('konu')) || 'Konu';
-                const keyKullanici = keys.find(k => normalizeHeader(k).includes('işlemde bekleyen') && (normalizeHeader(k).includes('kullanıcı') || normalizeHeader(k).includes('kullanici'))) || 'İşlemde Bekleyen Kullanıcı';
+                const keyKullanici = getEbysHeader(filteredEbysData, 'personnel');
                 const keyYer = keys.find(k => normalizeHeader(k).includes('geldiği yer') || normalizeHeader(k).includes('gönderildiği yer')) || 'Geldiği Yer / Gönderildiği Yer';
 
                 const filtered = filteredEbysData;
@@ -3226,99 +3226,90 @@
                 const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'EBYS_Evraklar'); XLSX.writeFile(wb, `EBYS_Evrak_Listesi_${periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler'}.xlsx`);
             };
 
-            const handleExportEbysPdf = (groupBy) => {
+            const handleExportEbysPdf = (groupBy, summaryOnly = false) => {
                 const byDistrict = groupBy === 'district';
                 if (!validatePeriod()) return;
                 if (!displayRows.length) { alert('Seçilen dönemde raporlanacak evrak bulunamadı.'); return; }
-                const doc = new window.jspdf.jsPDF('l');
+
                 const tr = value => String(value == null ? '' : value)
                     .replace(/Ğ/g, 'G').replace(/ğ/g, 'g').replace(/Ü/g, 'U').replace(/ü/g, 'u')
                     .replace(/Ş/g, 'S').replace(/ş/g, 's').replace(/İ/g, 'I').replace(/ı/g, 'i')
                     .replace(/Ö/g, 'O').replace(/ö/g, 'o').replace(/Ç/g, 'C').replace(/ç/g, 'c');
                 const today = new Date();
-                const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-                const groups = {};
-                const buckets = [0, 0, 0, 0];
-                const getBucket = days => days <= 7 ? 0 : days <= 15 ? 1 : days <= 30 ? 2 : 3;
+                const groups = new Map();
+                const totals = {};
                 displayRows.forEach(row => {
-                    const name = byDistrict ? getEbysDistrictGroup(row.source) : String(row.kullanici || 'Personel belirtilmemis').trim();
-                    if (!groups[name]) groups[name] = { name: name, rows: [], buckets: [0, 0, 0, 0] };
-                    const days = row.tarihRaw ? Math.max(0, Math.floor((todayDate - row.tarihRaw) / 86400000)) : null;
-                    const entry = { row: row, days: days };
-                    groups[name].rows.push(entry);
-                    if (days !== null) { const bucket = getBucket(days); buckets[bucket]++; groups[name].buckets[bucket]++; }
+                    const name = byDistrict ? getEbysDistrictGroup(row.source) : String(row.kullanici || '').trim() || 'Personel belirtilmemis';
+                    const year = row.tarihRaw ? String(row.tarihRaw.getFullYear()) : 'Tarihsiz';
+                    if (!groups.has(name)) groups.set(name, { name, rows: [], counts: {} });
+                    const group = groups.get(name);
+                    group.rows.push({row, year});
+                    group.counts[year] = (group.counts[year] || 0) + 1;
+                    totals[year] = (totals[year] || 0) + 1;
                 });
-                const people = Object.keys(groups).map(name => groups[name]).sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'tr'));
-                const colors = [[22, 163, 74], [234, 179, 8], [249, 115, 22], [220, 38, 38]];
-                const labels = ['0-7 gun', '8-15 gun', '16-30 gun', '30+ gun'];
-                const maxCount = Math.max(1, ...people.map(p => p.rows.length));
-
-                doc.setFillColor(11, 37, 69);
-                doc.rect(0, 0, 297, 30, 'F');
-                doc.setFontSize(17); doc.setTextColor(255, 255, 255);
-                doc.text(byDistrict ? 'EBYS ILCE BAZLI BEKLEYEN EVRAKLAR' : 'EBYS PERSONELDE BEKLEYEN EVRAKLAR', 14, 13);
-                doc.setFontSize(8); doc.setTextColor(205, 220, 235);
-                doc.text(tr('Donem: ' + periodLabel + '  |  Rapor: ' + today.toLocaleString('tr-TR')), 14, 21);
-
-                const cards = [{ label: 'TOPLAM BEKLEYEN', value: displayRows.length, color: [20, 108, 148] }]
-                    .concat(labels.map((label, i) => ({ label: label.toUpperCase(), value: buckets[i], color: colors[i] })));
-                cards.forEach((card, i) => {
-                    const x = 14 + i * 55;
-                    doc.setFillColor(255, 255, 255); doc.setDrawColor(217, 226, 236);
-                    doc.roundedRect(x, 36, 49, 24, 2, 2, 'FD');
-                    doc.setFillColor(...card.color); doc.rect(x, 57.5, 49, 2.5, 'F');
-                    doc.setFontSize(6.8); doc.setTextColor(101, 117, 139);
-                    doc.text(tr(card.label), x + 4, 43);
-                    doc.setFontSize(17); doc.setTextColor(...card.color);
-                    doc.text(String(card.value), x + 4, 54);
+                const years = Object.keys(totals).sort();
+                const people = Array.from(groups.values()).sort((a,b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name,'tr'));
+                const palette = [[14,116,144],[99,80,189],[193,74,118],[13,135,106],[203,112,22]];
+                const color = i => years[i] === 'Tarihsiz' ? [100,116,139] : palette[i % palette.length];
+                // Expand the summary sheet for long lists without dropping rows or splitting it.
+                const height = Math.max(210, 106 + 5 * people.length);
+                const width = Math.max(297, 176 + 18 * years.length);
+                const doc = new window.jspdf.jsPDF(width >= height ? 'l' : 'p', 'mm', [width,height]);
+                doc.setFillColor(11,37,69);
+                doc.rect(0,0,width,30,'F');
+                doc.setFontSize(17); doc.setTextColor(255,255,255);
+                doc.text(byDistrict ? 'EBYS ILCE BAZLI BEKLEYEN EVRAKLAR' : 'EBYS PERSONELDE BEKLEYEN EVRAKLAR',14,13);
+                doc.setFontSize(9);
+                doc.text(tr('Donem: ' + periodLabel + '  |  Rapor: ' + today.toLocaleString('tr-TR')),14,22);
+                const card = (x,w,label,count,rgb) => {
+                    doc.setFillColor(245,248,251);
+                    doc.roundedRect(x,36,w,24,2,2,'F');
+                    doc.setFillColor(...rgb); doc.rect(x,58,w,2,'F');
+                    doc.setTextColor(55,72,91); doc.setFontSize(8);
+                    doc.text(label,x+3,43);
+                    doc.setTextColor(...rgb); doc.setFontSize(16);
+                    doc.text(String(count),x+3,54);
+                };
+                card(14,48,'TOPLAM BEKLEYEN',displayRows.length,[11,37,69]);
+                const step = (width-76)/years.length;
+                years.forEach((year,i) => card(66+i*step,step-4,year,totals[year],color(i)));
+                const yStep = Math.min(10,(height-106)/people.length);
+                const barWidth = width-120-years.length*18;
+                const yearX = i => 82+barWidth+18*i;
+                doc.setFontSize(9); doc.setTextColor(11,37,69);
+                doc.text((byDistrict ? 'BOLGE / ILCE' : 'PERSONEL') + ' (' + people.length + ')',15,74);
+                doc.text('YILLARA GORE DAGILIM',68,74);
+                doc.text('TOPLAM',width-15,74,{align:'right'});
+                years.forEach((year,i) => {
+                    doc.setTextColor(...color(i)); doc.setFontSize(8);
+                    doc.text(year,yearX(i),74,{align:'right'});
                 });
-
-                doc.setFillColor(255, 255, 255); doc.setDrawColor(217, 226, 236);
-                doc.roundedRect(14, 67, 269, 116, 3, 3, 'FD');
-                doc.setFontSize(11); doc.setTextColor(11, 37, 69);
-                doc.text(byDistrict ? 'ILCE BAZLI EVRAK YUKU' : 'PERSONEL BAZLI EVRAK YUKU', 22, 78);
-                doc.setFontSize(7.2); doc.setTextColor(101, 117, 139);
-                doc.text(tr(people.length + (byDistrict ? ' bolge/ilce' : ' personel')), 22, 85);
-                labels.forEach((label, i) => {
-                    const x = 142 + i * 33;
-                    doc.setFillColor(...colors[i]); doc.roundedRect(x, 80.5, 4, 4, 1, 1, 'F');
-                    doc.setFontSize(6.2); doc.setTextColor(71, 85, 105);
-                    doc.text(label, x + 6, 84);
-                });
-                const columns = people.length > 22 ? 2 : 1;
-                const perColumn = Math.ceil(people.length / columns);
-                const rowGap = Math.min(10.2, 87 / Math.max(1, perColumn));
-                const barWidth = columns === 1 ? 180 : 82;
-                const fontSize = rowGap < 4 ? 5 : rowGap < 6 ? 5.8 : 6.8;
-                people.forEach((person, index) => {
-                    const column = Math.floor(index / perColumn);
-                    const rowIndex = index % perColumn;
-                    const baseX = column === 0 ? 22 : 154;
-                    const barX = baseX + (columns === 1 ? 53 : 42);
-                    const countX = barX + barWidth + 5;
-                    const y = 93 + rowIndex * rowGap;
-                    const barHeight = Math.min(4, Math.max(2, rowGap - 1));
-                    doc.setFontSize(fontSize); doc.setTextColor(36, 52, 71);
-                    doc.text(tr(person.name).substring(0, columns === 1 ? 30 : 23), baseX, y + 2.2);
-                    doc.setFillColor(231, 238, 245);
-                    doc.roundedRect(barX, y - 1.2, barWidth, barHeight, 1, 1, 'F');
-                    let segmentX = barX;
-                    person.buckets.forEach((count, bucket) => {
-                        if (!count) return;
-                        const width = barWidth * count / maxCount;
-                        doc.setFillColor(...colors[bucket]); doc.rect(segmentX, y - 1.2, width, barHeight, 'F');
-                        if (width >= 7 && barHeight >= 2.5) {
-                            doc.setFontSize(6); doc.setTextColor(bucket === 1 ? 92 : 255, bucket === 1 ? 57 : 255, bucket === 1 ? 0 : 255);
-                            doc.text(String(count), segmentX + width / 2, y + 1.8, { align: 'center' });
-                        }
-                        segmentX += width;
+                people.forEach((person,index) => {
+                    const y = 81 + index*yStep;
+                    if (index % 2 === 0) {
+                        doc.setFillColor(241,245,249); doc.rect(14,y-0.7*yStep,width-28,yStep,'F');
+                    }
+                    const name = tr(person.name);
+                    doc.setFontSize(9);
+                    doc.setFontSize(Math.min(9,450/Math.max(1,doc.getTextWidth(name))));
+                    doc.setTextColor(30,49,72); doc.text(name,15,y);
+                    let x = 68;
+                    doc.setFontSize(9);
+                    years.forEach((year,i) => {
+                        const count = person.counts[year] || 0;
+                        const span = barWidth * count / people[0].rows.length;
+                        doc.setFillColor(...color(i));
+                        if (span) doc.rect(x,y-2.6,span,3,'F');
+                        x += span;
+                        doc.text(String(count),yearX(i),y,{align:'right'});
                     });
-                    doc.setFontSize(Math.max(6, fontSize)); doc.setTextColor(20, 108, 148);
-                    doc.text(String(person.rows.length), countX, y + 2.2);
+                    doc.setFont('helvetica','bold');
+                    doc.text(String(person.rows.length),width-15,y,{align:'right'});
+                    doc.setFont('helvetica','normal');
                 });
 
-                people.forEach(person => {
-                    doc.addPage();
+                if (!summaryOnly) people.forEach(person => {
+                    doc.addPage('a4','l');
                     doc.setFillColor(11, 37, 69); doc.rect(0, 0, 297, 30, 'F');
                     doc.setFontSize(17); doc.setTextColor(255, 255, 255);
                     doc.text(byDistrict ? 'ILCE DETAYI' : 'PERSONEL DETAYI', 14, 13);
@@ -3329,19 +3320,15 @@
                     doc.setFontSize(14); doc.setTextColor(11, 37, 69);
                     doc.text(tr(person.name).substring(0, 43), 21, 48);
                     doc.setFontSize(7); doc.setTextColor(101, 117, 139);
-                    doc.text('BEKLEYEN EVRAK', 181, 43);
-                    doc.setFontSize(12); doc.setTextColor(20, 108, 148);
-                    doc.text(String(person.rows.length), 181, 53);
-                    doc.setFontSize(7); doc.setTextColor(101, 117, 139);
-                    doc.text('EN ESKI EVRAK', 235, 43);
-                    const ages = person.rows.map(item => item.days).filter(day => day !== null);
-                    doc.setFontSize(12); doc.setTextColor(220, 38, 38);
-                    doc.text(ages.length ? Math.max(...ages) + ' gun' : '-', 235, 53);
+                    doc.text('TOPLAM: ' + person.rows.length, 254, 48, {align:'right'});
+                    const detail = years.filter(year => person.counts[year]).map(year => year + ': ' + person.counts[year]).join('    |    ');
+                    const lines = doc.splitTextToSize(detail, 250);
+                    doc.text(lines, 21, 56);
                     doc.autoTable({
-                        startY: 68,
-                        head: byDistrict ? [['Ilce', 'Sayi', 'Tarih', 'Konu', 'Bekleyen Kullanici', 'Bekleme (Gun)']] : [['Sayi', 'Tarih', 'Konu', 'Geldigi / Gonderildigi Yer', 'Bekleme (Gun)']],
-                        body: person.rows.slice().sort((a, b) => (b.days == null ? -1 : b.days) - (a.days == null ? -1 : a.days))
-                            .map(item => byDistrict ? [tr(getEbysDistrict(item.row.source)), tr(item.row.sayi), tr(item.row.tarih), tr(item.row.konu), tr(item.row.kullanici), item.days === null ? '-' : String(item.days)] : [tr(item.row.sayi), tr(item.row.tarih), tr(item.row.konu), tr(item.row.yer), item.days === null ? '-' : String(item.days)]),
+                        startY: 68 + (lines.length - 1) * 4,
+                        head: byDistrict ? [['Ilce', 'Sayi', 'Tarih', 'Konu', 'Bekleyen Kullanici', 'Yil']] : [['Sayi', 'Tarih', 'Konu', 'Geldigi / Gonderildigi Yer', 'Yil']],
+                        body: person.rows.slice().sort((a, b) => (a.row.tarihRaw || Infinity) - (b.row.tarihRaw || Infinity))
+                            .map(item => byDistrict ? [tr(getEbysDistrict(item.row.source)), tr(item.row.sayi), tr(item.row.tarih), tr(item.row.konu), tr(item.row.kullanici), item.year] : [tr(item.row.sayi), tr(item.row.tarih), tr(item.row.konu), tr(item.row.yer), item.year]),
                         theme: 'striped',
                         rowPageBreak: 'avoid',
                         headStyles: { fillColor: [7, 89, 133] },
@@ -3354,11 +3341,11 @@
                 const pages = doc.internal.getNumberOfPages();
                 for (let p = 1; p <= pages; p++) {
                     doc.setPage(p); doc.setFontSize(8); doc.setTextColor(100, 116, 139);
-                    doc.text(byDistrict ? 'EBYS Is Takip - Ilce Raporu' : 'EBYS Is Takip - Personel Raporu', 14, 202);
-                    doc.text(p + ' / ' + pages, 283, 202, { align: 'right' });
+                    doc.text(byDistrict ? 'EBYS Is Takip - Ilce Raporu' : 'EBYS Is Takip - Personel Raporu', 14, doc.internal.pageSize.getHeight() - 8);
+                    doc.text(p + ' / ' + pages, doc.internal.pageSize.getWidth() - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
                 }
                 const filePeriod = periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler';
-                doc.save('EBYS_' + (byDistrict ? 'Ilce' : 'Personel') + '_Raporu_' + filePeriod + '.pdf');
+                doc.save('EBYS_' + (byDistrict ? 'Ilce' : 'Personel') + (summaryOnly ? '_Ozet_' : '_Raporu_') + filePeriod + '.pdf');
             };
 
             return (
@@ -3403,11 +3390,12 @@
                         <div className="control-group">
                             <label htmlFor="ebys-district-format">İlçe Bazlı Rapor Biçimi</label>
                             <select id="ebys-district-format" value={districtExportFormat} onChange={e => setDistrictExportFormat(e.target.value)}>
-                                <option value="excel">Excel</option><option value="pdf">PDF</option>
+                                <option value="excel">Excel</option><option value="pdf">Tam PDF</option><option value="summary">Özet PDF (İlk Sayfa)</option>
                             </select>
                         </div>
                         <button onClick={handleDistrictReport} disabled={isLoading || ebysData.length === 0} style={{backgroundColor:'#6366f1'}}>İlçe Bazlı Rapor Al</button>
-                        <button onClick={() => handleExportEbysPdf('personnel')} disabled={isLoading || ebysData.length === 0} style={{backgroundColor: '#0c4162', color: 'white'}}>PDF Rapor İndir</button>
+                        <button onClick={() => handleExportEbysPdf('personnel', true)} disabled={isLoading || ebysData.length === 0} style={{backgroundColor: '#087e83', color: 'white'}}>Özet PDF İndir (İlk Sayfa)</button>
+                        <button onClick={() => handleExportEbysPdf('personnel')} disabled={isLoading || ebysData.length === 0} style={{backgroundColor: '#0c4162', color: 'white'}}>Tam PDF Rapor İndir</button>
                         <button onClick={clearEbysData} style={{backgroundColor: '#ef4444', color: 'white'}}>Verileri Temizle</button>
                     </div>
 
