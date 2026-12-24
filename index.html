@@ -1134,6 +1134,25 @@
             );
         }
         
+        // Keep every count legible even when a bar segment is only a pixel wide.
+        const ebysAxis = datasets => ({
+            stacked: true,
+            ticks: {
+                autoSkip: false, color: '#17324f', font: { size: 12, weight: 'bold' },
+                callback: function(value) {
+                    const years = datasets.filter((d,i) => this.chart.isDatasetVisible(i) && d.data[value] > 0);
+                    const total = years.reduce((sum,d) => sum + d.data[value], 0);
+                    const lines = [this.getLabelForValue(value) + ' (' + total + ')'];
+                    for (let i = 0; i < years.length; i += 2) {
+                        lines.push(years.slice(i,i+2).map(d => d.label + ': ' + d.data[value]).join('   '));
+                    }
+                    return lines;
+                }
+            }
+        });
+        const ebysChartHeight = data => 125 + Object.keys(data).length *
+            (36 + 18 * Math.ceil(Math.max(0, ...Object.values(data).map(row => Object.keys(row).length)) / 2));
+
         const ZoomedChart = ({ chartData, title, onRender, isForPdf = false, isEngineer, filterKind, filterMembers = {}, onBarClick }) => {
             const canvasRef = useRef(null); const chartRef = useRef(null);
             useEffect(() => {
@@ -1149,7 +1168,7 @@
 
                         config = {
                             type: 'bar', data: { labels: sortedPersonnel, datasets: datasets },
-                            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: title, font: { size: 16 } }, legend: { display: true, position: 'bottom' }, datalabels: { color: '#fff', font: { weight: 'bold', size: 11 }, formatter: (value) => value > 0 ? value : null, display: (context) => context.dataset.data[context.dataIndex] > 0 } }, scales: { x: { stacked: true, beginAtZero: true }, y: { stacked: true, ticks: { autoSkip: false } } }, animation: { onComplete: () => { if (onRender) onRender(); } } }
+                            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: title, font: { size: 16 } }, legend: { display: true, position: 'bottom' }, datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, animation: { onComplete: () => { if (onRender) onRender(); } } }
                         };
                     } else {
                         const sortedData = Object.entries(chartData).sort(([, a], [, b]) => b - a);
@@ -1168,6 +1187,9 @@
             }, [chartData, title, onRender, isEngineer, filterKind, filterMembers, onBarClick]);
 
             if (isForPdf) return (<div style={{ width: '100%', height: '100%', position: 'relative' }}><canvas ref={canvasRef}></canvas></div>);
+            if (chartData && Object.values(chartData).some(val => typeof val === 'object')) {
+                return (<div style={{width:'100%', maxHeight:'70vh', overflow:'auto'}}><div style={{minWidth:'370px', height:ebysChartHeight(chartData), position:'relative'}}><canvas ref={canvasRef}></canvas></div></div>);
+            }
             const numItems = chartData ? Object.keys(chartData).length : 0;
             return (<div style={{ width: '100%', height: '70vh', overflowX: 'auto' }}><div style={{ minWidth: `${numItems * 40}px`, height: '100%', position: 'relative' }}><canvas ref={canvasRef}></canvas></div></div>);
         };
@@ -2929,6 +2951,14 @@
                 const dateHeader = getEbysHeader(ebysData, 'date');
                 return [...new Set(ebysData.map(row => (parseEbysDate(row[dateHeader]) && parseEbysDate(row[dateHeader]).getFullYear())).filter(Boolean))].sort((a, b) => b - a);
             }, [ebysData]);
+            const monthBounds = now => {
+                const y = now.getFullYear(), m = now.getMonth(), day = now.getDate();
+                const lastDay = new Date(y, m, 0).getDate();
+                return [new Date(y, m - 1, Math.min(day, lastDay)), new Date(y, m, day)];
+            };
+            const [monthAgo, todayLocal] = monthBounds(new Date());
+            const cutoff = monthAgo.toLocaleDateString('tr-TR');
+            const recentLabel = cutoff + ' - ' + todayLocal.toLocaleDateString('tr-TR');
             const filteredEbysData = useMemo(() => {
                 const dateHeader = getEbysHeader(ebysData, 'date');
                 const personHeader = getEbysHeader(ebysData, 'personnel');
@@ -2937,12 +2967,15 @@
                     if (periodMode === 'all') return true;
                     const date = parseEbysDate(row[dateHeader]);
                     if (!date) return false;
+                    if (periodMode === 'older') return date < monthAgo;
+                    if (periodMode === 'recent') return date >= monthAgo && date <= todayLocal;
                     if (periodMode === 'year') return selectedYears.includes(date.getFullYear());
                     const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
                     return (!startDate || iso >= startDate) && (!endDate || iso <= endDate);
                 });
-            }, [ebysData, selectedPersonnel, periodMode, selectedYears, startDate, endDate]);
-            const periodLabel = periodMode === 'year' ? (selectedYears.length ? `${selectedYears.slice().sort((a,b) => a-b).join(', ')} ${selectedYears.length === 1 ? 'yılı' : 'yılları'}` : 'Yıl seçilmemiş') :
+            }, [ebysData, selectedPersonnel, periodMode, selectedYears, startDate, endDate, recentLabel]);
+            const periodLabel = periodMode === 'older' ? cutoff + ' öncesi' :
+                periodMode === 'recent' ? recentLabel : periodMode === 'year' ? (selectedYears.length ? `${selectedYears.slice().sort((a,b) => a-b).join(', ')} ${selectedYears.length === 1 ? 'yılı' : 'yılları'}` : 'Yıl seçilmemiş') :
                 periodMode === 'range' ? `${startDate || 'Başlangıç'} - ${endDate || 'Bitiş'}` : 'Tüm tarihler';
             const validatePeriod = () => {
                 if (periodMode === 'year' && selectedYears.length === 0) { alert('Lütfen bir yıl seçin.'); return false; }
@@ -3099,7 +3132,7 @@
 
                      ebysChartInstance.current = new Chart(ebysChartRef.current, {
                          type: 'bar', data: { labels: sortedPersonnel, datasets: datasets },
-                         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom' }, title: { display: true, text: 'EBYS Personel Bekleyen Evrak (Yıllara Göre)' }, datalabels: { color: '#fff', font: { weight: 'bold', size: 10 }, formatter: (value) => value > 0 ? value : null, display: (context) => context.dataset.data[context.dataIndex] > 0 } }, scales: { x: { stacked: true, beginAtZero: true }, y: { stacked: true } }, }
+                         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom' }, title: { display: true, text: 'EBYS Personel Bekleyen Evrak (Yıllara Göre)' }, datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, }
                      });
                  } else { if(ebysChartInstance.current) { ebysChartInstance.current.destroy(); ebysChartInstance.current = null; } }
              }, [stackedChartData]);
@@ -3124,7 +3157,7 @@
                 if (!validatePeriod()) return;
                 const dataToExport = displayRows.map(row => ({ 'Sayı': row.sayi, 'Tarih': row.tarih, 'Konu': row.konu, 'İşlemde Bekleyen Kullanıcı': row.kullanici, 'Geldiği Yer / Gönderildiği Yer': row.yer }));
                 const ws = XLSX.utils.json_to_sheet(dataToExport); ws['!cols'] = [{ wch: 15 }, { wch: 15 }, { wch: 50 }, { wch: 25 }, { wch: 40 }];
-                const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'EBYS_Evraklar'); XLSX.writeFile(wb, `EBYS_Evrak_Listesi_${periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : 'Tum_Tarihler'}.xlsx`);
+                const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'EBYS_Evraklar'); XLSX.writeFile(wb, `EBYS_Evrak_Listesi_${periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler'}.xlsx`);
             };
 
             const handleExportEbysPdf = (groupBy) => {
@@ -3258,7 +3291,7 @@
                     doc.text(byDistrict ? 'EBYS Is Takip - Ilce Raporu' : 'EBYS Is Takip - Personel Raporu', 14, 202);
                     doc.text(p + ' / ' + pages, 283, 202, { align: 'right' });
                 }
-                const filePeriod = periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : 'Tum_Tarihler';
+                const filePeriod = periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler';
                 doc.save('EBYS_' + (byDistrict ? 'Ilce' : 'Personel') + '_Raporu_' + filePeriod + '.pdf');
             };
 
@@ -3277,6 +3310,8 @@
                         <div className="control-group">
                             <label htmlFor="ebys-period-mode">Rapor Dönemi</label>
                             <select id="ebys-period-mode" value={periodMode} onChange={e => setPeriodMode(e.target.value)}>
+                                <option value="recent">Son 1 Ay ({recentLabel})</option>
+                                <option value="older">1 Aydan Eski ({cutoff} öncesi)</option>
                                 <option value="all">Tüm Tarihler</option>
                                 <option value="year">Yıla Göre</option>
                                 <option value="range">Tarih Aralığı</option>
@@ -3313,7 +3348,7 @@
                     {stackedChartData && 
                         <div className="chart-card" style={{marginTop: '20px', minHeight: '400px'}}>
                             <button className="zoom-btn" title="Büyüt" onClick={() => onZoom({ type: 'chart', data: stackedChartData, title: `EBYS Bekleyen Evrak Dağılımı (Toplam: ${filteredEbysData.length})` })}>&#128269;</button>
-                            <div className="ebys-chart-container"><canvas ref={ebysChartRef}></canvas></div>
+                            <div style={{overflow:'auto', maxHeight:'70vh'}}><div className="ebys-chart-container" style={{position:'relative', minWidth:'370px', height:ebysChartHeight(stackedChartData)}}><canvas ref={ebysChartRef}></canvas></div></div>
                         </div>
                     }
 
