@@ -37,3 +37,9 @@ const second = normalizeRows({headers:['Sayı','Tarih','Konu',waiting,place],
 assert.deepEqual(first.concat(second).map(r=>[r[waiting],r[place]]),[['','A'],['Test A','B'],['Test B','C']]);
 assert.equal(normalizeRows({headers:['Personel',waiting],rows:[{Personel:'A',[waiting]:'B'}]})[0][waiting],'B');
 assert.throws(()=>normalizeRows({headers:['Konu'],rows:[{}]}),/Personel/);
+
+const older = Function('today', html.slice(html.indexOf('const threeMonthsBefore ='),html.indexOf('const red = [185,28,28]')) + 'return isOlder2026;');
+const checkDecember = older(new Date(2026,11,25,15));
+assert.equal([null,new Date(2025,11,31),new Date(2026,0,1),new Date(2026,8,24),new Date(2026,8,25),new Date(2026,8,26)].filter(checkDecember).length,2);
+assert.equal(older(new Date(2026,4,31))(new Date(2026,1,28)),false);
+assert.equal(older(new Date(2027,0,31))(new Date(2026,9,30)),true);

@@ -3254,22 +3254,33 @@
                 const today = new Date();
                 const groups = new Map();
                 const totals = {};
+                const threeMonthsBefore = date => {
+                    const year = date.getFullYear(), month = date.getMonth() - 3;
+                    const lastDay = new Date(year, month + 1, 0).getDate();
+                    return new Date(year, month, Math.min(date.getDate(), lastDay));
+                };
+                const limit = threeMonthsBefore(today);
+                const isOlder2026 = date => date && date.getFullYear() === 2026 && date < limit;
+                const red = [185,28,28];
                 displayRows.forEach(row => {
                     const name = byDistrict ? getEbysDistrictGroup(row.source) : String(row.kullanici || '').trim() || 'Personel belirtilmemis';
                     const year = row.tarihRaw ? String(row.tarihRaw.getFullYear()) : 'Tarihsiz';
-                    if (!groups.has(name)) groups.set(name, { name, rows: [], counts: {} });
+                    if (!groups.has(name)) groups.set(name, { name, rows: [], counts: {}, older2026: 0 });
                     const group = groups.get(name);
                     group.rows.push({row, year});
+                    if (isOlder2026(row.tarihRaw)) group.older2026++;
                     group.counts[year] = (group.counts[year] || 0) + 1;
                     totals[year] = (totals[year] || 0) + 1;
                 });
                 const years = Object.keys(totals).sort();
                 const people = Array.from(groups.values()).sort((a,b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name,'tr'));
+                const showOlder = years.includes('2026');
+                const olderTotal = people.reduce((sum, person) => sum + person.older2026, 0);
                 const palette = [[14,116,144],[99,80,189],[193,74,118],[13,135,106],[203,112,22]];
                 const color = i => years[i] === 'Tarihsiz' ? [100,116,139] : palette[i % palette.length];
                 // Expand the summary sheet for long lists without dropping rows or splitting it.
                 const height = Math.max(210, 106 + 5 * people.length);
-                const width = Math.max(297, 176 + 18 * years.length);
+                const width = Math.max(297, 176 + 18 * years.length + (showOlder ? 56 : 0));
                 const doc = new window.jspdf.jsPDF(width >= height ? 'l' : 'p', 'mm', [width,height]);
                 doc.setFillColor(11,37,69);
                 doc.rect(0,0,width,30,'F');
@@ -3293,15 +3304,24 @@
                     doc.text(String(count),x+3,54);
                 };
                 card(14,48,'TOPLAM BEKLEYEN',displayRows.length,[11,37,69]);
-                const step = (width-76)/years.length;
+                const step = (width-76-(showOlder ? 56 : 0))/years.length;
                 years.forEach((year,i) => card(66+i*step,step-4,year,totals[year],color(i)));
+                if (showOlder) {
+                    card(width-66,52,'2026 / 3 AYDAN ESKI',olderTotal,red);
+                    doc.setFontSize(8); doc.setTextColor(...red);
+                    doc.text('2026 kayitlarindan ' + limit.toLocaleDateString('tr-TR') + ' oncesi. Bu sayilar 2026 toplamina dahildir.',14,height-16);
+                }
                 const yStep = Math.min(10,(height-106)/people.length);
-                const barWidth = width-120-years.length*18;
+                const barWidth = width-120-years.length*18-(showOlder ? 38 : 0);
                 const yearX = i => 82+barWidth+18*i;
                 doc.setFontSize(9); doc.setTextColor(11,37,69);
                 doc.text((byDistrict ? 'BOLGE / ILCE' : 'PERSONEL') + ' (' + people.length + ')',15,74);
                 doc.text('YILLARA GORE DAGILIM',68,74);
                 doc.text('TOPLAM',width-15,74,{align:'right'});
+                if (showOlder) {
+                    doc.setTextColor(...red); doc.setFontSize(8);
+                    doc.text('2026 / 3 AYDAN ESKI',width-40,74,{align:'right'});
+                }
                 years.forEach((year,i) => {
                     doc.setTextColor(...color(i)); doc.setFontSize(8);
                     doc.text(year,yearX(i),74,{align:'right'});
@@ -3326,6 +3346,11 @@
                         doc.text(String(count),yearX(i),y,{align:'right'});
                     });
                     doc.setFont('helvetica','bold');
+                    if (showOlder) {
+                        doc.setTextColor(...red);
+                        doc.text(String(person.older2026),width-40,y,{align:'right'});
+                        doc.setTextColor(30,49,72);
+                    }
                     doc.text(String(person.rows.length),width-15,y,{align:'right'});
                     doc.setFont('helvetica','normal');
                 });
@@ -3343,6 +3368,11 @@
                     doc.text(tr(person.name).substring(0, 43), 21, 48);
                     doc.setFontSize(7); doc.setTextColor(101, 117, 139);
                     doc.text('TOPLAM: ' + person.rows.length, 254, 48, {align:'right'});
+                    if (showOlder) {
+                        doc.setTextColor(...red);
+                        doc.text('2026 / 3 AYDAN ESKI: ' + person.older2026, 180, 48);
+                        doc.setTextColor(101,117,139);
+                    }
                     const detail = years.filter(year => person.counts[year]).map(year => year + ': ' + person.counts[year]).join('    |    ');
                     const lines = doc.splitTextToSize(detail, 250);
                     doc.text(lines, 21, 56);
