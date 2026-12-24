@@ -2976,6 +2976,21 @@
                 return null;
             };
 
+            // Standardize both EBYS exports before combining files and filtering rows.
+            const normalizeEbysRows = report => {
+                const target = 'İşlemde Bekleyen Kullanıcı';
+                const headers = report.headers;
+                const source = headers.find(h => normalizeHeader(h) === normalizeHeader(target)) ||
+                    headers.find(h => normalizeHeader(h).includes('bekleyen') && normalizeHeader(h).includes('kullanici')) ||
+                    headers.find(h => normalizeHeader(h) === 'personel');
+                if (!source) throw new Error('“' + report.fileName + '” dosyasında “İşlemde Bekleyen Kullanıcı” veya “Personel” sütunu bulunamadı.');
+                return report.rows.map(row => {
+                    const result = Object.assign({}, row);
+                    if (source !== target) delete result[source];
+                    result[target] = row[source] == null ? '' : String(row[source]).trim();
+                    return result;
+                });
+            };
             const getEbysHeader = (rows, kind) => {
                 if (!rows.length) return '';
                 const keys = Object.keys(rows[0]);
@@ -3061,13 +3076,12 @@
 
                     allReports.forEach(report => {
                         if (report.rows.length === 0) return;
-                        const personnelHeader = Object.keys(report.rows[0]).find(h => normalizeHeader(h).includes('bekleyen') && (normalizeHeader(h).includes('kullanıcı') || normalizeHeader(h).includes('kullanici')));
-                        if (!personnelHeader) throw new Error(`"${report.fileName}" dosyasında 'İşlemde Bekleyen Kullanıcı' sütunu bulunamadı.`);
+                        const rows = normalizeEbysRows(report);
                         if (!newFileNames.includes(report.fileName)) newFileNames.push(report.fileName);
 
                         const district = getEbysDistrictFromFileName(report.fileName);
-                        report.rows.forEach(row => {
-                            const personnelName = row[personnelHeader];
+                        rows.forEach(row => {
+                            const personnelName = row['İşlemde Bekleyen Kullanıcı'];
                             if (personnelName) currentPersonnel.add(personnelName);
                             newRows.push(Object.assign({}, row, { _ebysDistrict: district }));
                         });

@@ -24,3 +24,16 @@ const titleFor = rows => chartTitle(rows, () => 'person', row => row.district, f
 const entry = {person:'Test', district:'Gülnar'};
 assert.equal(titleFor([entry,entry]),'Gülnar - EBYS Bekleyen Evrak Dağılımı (Toplam 2)');
 assert.equal(titleFor([entry,{person:'Test',district:'Anamur'},{district:'Mut'}]),'Anamur, Gülnar - EBYS Bekleyen Evrak Dağılımı (Toplam 2)');
+
+const normalizeRows = Function(html.match(/const normalizeHeader = .*/)[0] + '\n' +
+    html.slice(html.indexOf('const normalizeEbysRows ='), html.indexOf('const getEbysHeader =')) +
+    'return normalizeEbysRows;')();
+const waiting = 'İşlemde Bekleyen Kullanıcı';
+const place = 'Geldiği Yer / Gönderildiği Yer';
+const first = normalizeRows({headers:['Sayı','Tarih','Konu',place,'Personel'],
+    rows:[{[place]:'A'}, {Personel:' Test A ',[place]:'B'}]});
+const second = normalizeRows({headers:['Sayı','Tarih','Konu',waiting,place],
+    rows:[{[waiting]:'Test B',[place]:'C'}]});
+assert.deepEqual(first.concat(second).map(r=>[r[waiting],r[place]]),[['','A'],['Test A','B'],['Test B','C']]);
+assert.equal(normalizeRows({headers:['Personel',waiting],rows:[{Personel:'A',[waiting]:'B'}]})[0][waiting],'B');
+assert.throws(()=>normalizeRows({headers:['Konu'],rows:[{}]}),/Personel/);
