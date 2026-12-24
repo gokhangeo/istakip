@@ -3050,11 +3050,13 @@
             const periodLabel = periodMode === 'older' ? cutoff + ' öncesi' :
                 periodMode === 'recent' ? recentLabel : periodMode === 'year' ? (selectedYears.length ? `${selectedYears.slice().sort((a,b) => a-b).join(', ')} ${selectedYears.length === 1 ? 'yılı' : 'yılları'}` : 'Yıl seçilmemiş') :
                 periodMode === 'range' ? `${startDate || 'Başlangıç'} - ${endDate || 'Bitiş'}` : 'Tüm tarihler';
-            const chartTitle = useMemo(() => {
-                const person = getEbysHeader(filteredEbysData, 'personnel');
-                const rows = filteredEbysData.filter(row => row[person]);
+            const ebysReportTitle = rows => {
                 const districts = [...new Set(rows.map(getEbysDistrict))].sort((a,b) => a.localeCompare(b,'tr'));
                 return districts.join(', ') + ' - EBYS Bekleyen Evrak Dağılımı (Toplam ' + rows.length + ')';
+            };
+            const chartTitle = useMemo(() => {
+                const person = getEbysHeader(filteredEbysData, 'personnel');
+                return ebysReportTitle(filteredEbysData.filter(row => row[person]));
             }, [filteredEbysData]);
             const chartPeriod = periodMode === 'recent' ? 'Son 1 Ay (' + periodLabel + ')' :
                 periodMode === 'older' ? '1 Aydan Eski (' + periodLabel + ')' : periodLabel;
@@ -3272,9 +3274,15 @@
                 doc.setFillColor(11,37,69);
                 doc.rect(0,0,width,30,'F');
                 doc.setFontSize(17); doc.setTextColor(255,255,255);
-                doc.text(byDistrict ? 'EBYS ILCE BAZLI BEKLEYEN EVRAKLAR' : 'EBYS PERSONELDE BEKLEYEN EVRAKLAR',14,13);
+                const reportTitle = ebysReportTitle(displayRows.map(row => row.source));
+                const kind = (byDistrict ? 'İlçe' : 'Personel') + (summaryOnly ? ' Özet' : ' Tam Rapor');
+                const pdfName = [reportTitle, kind, periodLabel].join(' - ');
+                doc.setProperties({ title: pdfName });
+                const heading = tr(reportTitle);
+                doc.setFontSize(Math.min(17, 17 * (width - 28) / doc.getTextWidth(heading)));
+                doc.text(heading,14,13);
                 doc.setFontSize(9);
-                doc.text(tr('Donem: ' + periodLabel + '  |  Rapor: ' + today.toLocaleString('tr-TR')),14,22);
+                doc.text(tr(kind + '  |  Donem: ' + periodLabel + '  |  Rapor: ' + today.toLocaleString('tr-TR')),14,22);
                 const card = (x,w,label,count,rgb) => {
                     doc.setFillColor(245,248,251);
                     doc.roundedRect(x,36,w,24,2,2,'F');
@@ -3358,8 +3366,7 @@
                     doc.text(byDistrict ? 'EBYS Is Takip - Ilce Raporu' : 'EBYS Is Takip - Personel Raporu', 14, doc.internal.pageSize.getHeight() - 8);
                     doc.text(p + ' / ' + pages, doc.internal.pageSize.getWidth() - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
                 }
-                const filePeriod = periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler';
-                doc.save('EBYS_' + (byDistrict ? 'Ilce' : 'Personel') + (summaryOnly ? '_Ozet_' : '_Raporu_') + filePeriod + '.pdf');
+                doc.save(pdfName + '.pdf');
             };
 
             return (

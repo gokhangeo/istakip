@@ -19,7 +19,7 @@ assert.deepEqual(tick(1),['Test (42)','2025: 10   2026: 32']);
 assert.deepEqual(tick(2),['Test (1)','2024: 1']);
 
 const chartTitle = Function('filteredEbysData','getEbysHeader','getEbysDistrict','useMemo',
-    html.slice(html.indexOf('const chartTitle = useMemo'),html.indexOf('const chartPeriod =')) + 'return chartTitle;');
+    html.slice(html.indexOf('const ebysReportTitle ='),html.indexOf('const chartPeriod =')) + 'return chartTitle;');
 const titleFor = rows => chartTitle(rows, () => 'person', row => row.district, fn => fn());
 const entry = {person:'Test', district:'Gülnar'};
 assert.equal(titleFor([entry,entry]),'Gülnar - EBYS Bekleyen Evrak Dağılımı (Toplam 2)');
