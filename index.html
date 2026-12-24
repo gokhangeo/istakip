@@ -1158,6 +1158,52 @@
             color: '#475569', font: { size: 12, weight: 'normal' }, padding: { bottom: 10 }
         });
 
+        // Read each column top to bottom. Keep the same year colors and scale across columns.
+        const ebysJpeg = (chart, title, period) => {
+            const labels = chart.data.labels;
+            const visible = chart.data.datasets.filter((d,i) => chart.isDatasetVisible(i));
+            const columns = Math.min(3, Math.ceil(labels.length / 10));
+            const rows = Math.ceil(labels.length / columns);
+            const width = 570, scale = 2;
+            const height = 140 + rows * (36 + 18 * Math.ceil(visible.length / 2));
+            const output = document.createElement('canvas');
+            output.width = width * columns * scale;
+            output.height = height * scale;
+            const ctx = output.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, output.width, output.height);
+            for (let col = 0; col < columns; col++) {
+                const start = col * rows;
+                const end = Math.min(start + rows, labels.length);
+                const datasets = visible.map(d => ({
+                    label: d.label, backgroundColor: d.backgroundColor, data: d.data.slice(start,end)
+                }));
+                const panel = document.createElement('canvas');
+                panel.width = width;
+                panel.height = height;
+                const part = new Chart(panel, {
+                    type: 'bar', data: { labels: labels.slice(start,end), datasets },
+                    options: {
+                        responsive: false, maintainAspectRatio: false, animation: false,
+                        devicePixelRatio: scale, indexAxis: 'y', layout: { padding: 14 },
+                        plugins: {
+                            title: { display: true, text: title, font: { size: 16 } },
+                            subtitle: ebysSubtitle(period),
+                            legend: { position: 'bottom' }, datalabels: { display: false }
+                        },
+                        scales: { x: { stacked: true, min: 0, max: chart.scales.x.max }, y: ebysAxis(datasets) }
+                    }
+                });
+                ctx.drawImage(panel, col * width * scale, 0);
+                part.destroy();
+                if (col) {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.fillRect(col * width * scale, 24, 2, output.height - 48);
+                }
+            }
+            return output;
+        };
+
         const ZoomedChart = ({ chartData, title, period, onRender, isForPdf = false, isEngineer, filterKind, filterMembers = {}, onBarClick }) => {
             const canvasRef = useRef(null); const chartRef = useRef(null);
             useEffect(() => {
@@ -3614,15 +3660,29 @@
                 return { snap, history };
             };
 
-            const handleDownloadModalAsJpeg = () => {
+            const handleDownloadModalAsJpeg = async () => {
                 const elementToCapture = modalContentRef.current;
                 if (elementToCapture) {
                     setLoading(true);
-                    html2canvas(elementToCapture, {scale: 2, backgroundColor: '#ffffff'}).then(canvas => {
-                        const url = canvas.toDataURL('image/jpeg', 1.0);
-                        const a = document.createElement('a'); a.href = url;
-                        a.download = `${(zoomContent.title || 'rapor').replace(/[^a-z0-9]/gi, '_')}.jpg`; a.click();
-                    }).finally(() => setLoading(false));
+                    try {
+                        const source = elementToCapture.querySelector('canvas');
+                        let canvas;
+                        if (source && zoomContent.period) {
+                            canvas = ebysJpeg(Chart.getChart(source), zoomContent.title, zoomContent.period);
+                        } else {
+                            canvas = await html2canvas(elementToCapture, {scale: 2, backgroundColor: '#ffffff'});
+                        }
+                        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 1));
+                        if (!blob) throw new Error('JPEG oluşturulamadı.');
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${(zoomContent.title || 'rapor').replace(/[^a-z0-9]/gi, '_')}.jpg`;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    } catch (error) {
+                        alert('Grafik indirilemedi. ' + error.message);
+                    } finally { setLoading(false); }
                 }
             };
             
