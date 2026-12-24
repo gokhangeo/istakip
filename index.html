@@ -1153,6 +1153,13 @@
         const ebysChartHeight = data => 125 + Object.keys(data).length *
             (36 + 18 * Math.ceil(Math.max(0, ...Object.values(data).map(row => Object.keys(row).length)) / 2));
 
+        const ebysTitleLines = title => title.split(' ').reduce((lines, word) => {
+            const last = lines.length - 1;
+            if (last < 0 || lines[last].length + word.length >= 39) lines.push(word);
+            else lines[last] += ' ' + word;
+            return lines;
+        }, []);
+
         const ebysSubtitle = period => ({
             display: Boolean(period), text: period ? 'Rapor dönemi: ' + period : '',
             color: '#475569', font: { size: 12, weight: 'normal' }, padding: { bottom: 10 }
@@ -1165,7 +1172,7 @@
             const columns = Math.min(3, Math.ceil(labels.length / 10));
             const rows = Math.ceil(labels.length / columns);
             const width = 570, scale = 2;
-            const height = 140 + rows * (36 + 18 * Math.ceil(visible.length / 2));
+            const height = 140 + 20 * ebysTitleLines(title).length + rows * (36 + 18 * Math.ceil(visible.length / 2));
             const output = document.createElement('canvas');
             output.width = width * columns * scale;
             output.height = height * scale;
@@ -1187,7 +1194,7 @@
                         responsive: false, maintainAspectRatio: false, animation: false,
                         devicePixelRatio: scale, indexAxis: 'y', layout: { padding: 14 },
                         plugins: {
-                            title: { display: true, text: title, font: { size: 16 } },
+                            title: { display: true, text: period ? ebysTitleLines(title) : title, font: { size: 16 } },
                             subtitle: ebysSubtitle(period),
                             legend: { position: 'bottom' }, datalabels: { display: false }
                         },
@@ -1219,7 +1226,7 @@
 
                         config = {
                             type: 'bar', data: { labels: sortedPersonnel, datasets: datasets },
-                            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: title, font: { size: 16 } }, legend: { display: true, position: 'bottom' }, subtitle: ebysSubtitle(period), datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, animation: { onComplete: () => { if (onRender) onRender(); } } }
+                            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: period ? ebysTitleLines(title) : title, font: { size: 16 } }, legend: { display: true, position: 'bottom' }, subtitle: ebysSubtitle(period), datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, animation: { onComplete: () => { if (onRender) onRender(); } } }
                         };
                     } else {
                         const sortedData = Object.entries(chartData).sort(([, a], [, b]) => b - a);
@@ -3028,6 +3035,12 @@
             const periodLabel = periodMode === 'older' ? cutoff + ' öncesi' :
                 periodMode === 'recent' ? recentLabel : periodMode === 'year' ? (selectedYears.length ? `${selectedYears.slice().sort((a,b) => a-b).join(', ')} ${selectedYears.length === 1 ? 'yılı' : 'yılları'}` : 'Yıl seçilmemiş') :
                 periodMode === 'range' ? `${startDate || 'Başlangıç'} - ${endDate || 'Bitiş'}` : 'Tüm tarihler';
+            const chartTitle = useMemo(() => {
+                const person = getEbysHeader(filteredEbysData, 'personnel');
+                const rows = filteredEbysData.filter(row => row[person]);
+                const districts = [...new Set(rows.map(getEbysDistrict))].sort((a,b) => a.localeCompare(b,'tr'));
+                return districts.join(', ') + ' - EBYS Bekleyen Evrak Dağılımı (Toplam ' + rows.length + ')';
+            }, [filteredEbysData]);
             const chartPeriod = periodMode === 'recent' ? 'Son 1 Ay (' + periodLabel + ')' :
                 periodMode === 'older' ? '1 Aydan Eski (' + periodLabel + ')' : periodLabel;
             const validatePeriod = () => {
@@ -3185,10 +3198,10 @@
 
                      ebysChartInstance.current = new Chart(ebysChartRef.current, {
                          type: 'bar', data: { labels: sortedPersonnel, datasets: datasets },
-                         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom' }, title: { display: true, text: 'EBYS Personel Bekleyen Evrak (Yıllara Göre)' }, subtitle: ebysSubtitle(chartPeriod), datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, }
+                         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom' }, title: { display: true, text: ebysTitleLines(chartTitle) }, subtitle: ebysSubtitle(chartPeriod), datalabels: { display: false } }, scales: { x: { stacked: true, beginAtZero: true }, y: ebysAxis(datasets) }, }
                      });
                  } else { if(ebysChartInstance.current) { ebysChartInstance.current.destroy(); ebysChartInstance.current = null; } }
-             }, [stackedChartData, chartPeriod]);
+             }, [stackedChartData, chartPeriod, chartTitle]);
 
             const displayRows = React.useMemo(() => {
                 if (!filteredEbysData.length) return [];
@@ -3400,7 +3413,7 @@
 
                     {stackedChartData && 
                         <div className="chart-card" style={{marginTop: '20px', minHeight: '400px'}}>
-                            <button className="zoom-btn" title="Büyüt" onClick={() => onZoom({ type: 'chart', data: stackedChartData, period: chartPeriod, title: `EBYS Bekleyen Evrak Dağılımı (Toplam: ${filteredEbysData.length})` })}>&#128269;</button>
+                            <button className="zoom-btn" title="Büyüt" onClick={() => onZoom({ type: 'chart', data: stackedChartData, period: chartPeriod, title: chartTitle })}>&#128269;</button>
                             <div style={{overflow:'auto', maxHeight:'70vh'}}><div className="ebys-chart-container" style={{position:'relative', minWidth:'370px', height:ebysChartHeight(stackedChartData)}}><canvas ref={ebysChartRef}></canvas></div></div>
                         </div>
                     }
@@ -3677,7 +3690,7 @@
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = `${(zoomContent.title || 'rapor').replace(/[^a-z0-9]/gi, '_')}.jpg`;
+                        a.download = zoomContent.period ? zoomContent.title + '.jpg' : `${(zoomContent.title || 'rapor').replace(/[^a-z0-9]/gi, '_')}.jpg`;
                         a.click();
                         setTimeout(() => URL.revokeObjectURL(url), 60000);
                     } catch (error) {
