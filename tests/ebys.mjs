@@ -1,0 +1,19 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const html = readFileSync(new URL('../index.html', import.meta.url),'utf8');
+function extract(name, next) {
+    const start = html.indexOf('const '+name+' =');
+    return Function(html.slice(start,html.indexOf('const '+next+' =',start))+'; return '+name)();
+}
+const bounds = extract('monthBounds','[monthAgo, todayLocal]');
+for (const [year, month, day, expected] of [[2024,2,31,29],[2025,2,31,28],[2026,0,1,1]]) {
+    const [cut, today] = bounds(new Date(year,month,day,18));
+    assert.equal(+cut,+new Date(year,month-1,expected));
+    assert.equal(+today,+new Date(year,month,day));
+}
+const axis = extract('ebysAxis','ebysChartHeight');
+const datasets = [[2024,0,0,1],[2025,63,10,0],[2026,389,32,0]].map(([label,...data])=>({label,data}));
+const tick = axis(datasets).ticks.callback.bind({chart:{isDatasetVisible:()=>true},getLabelForValue:()=> 'Test'});
+assert.deepEqual(tick(0),['Test (452)','2025: 63   2026: 389']);
+assert.deepEqual(tick(1),['Test (42)','2025: 10   2026: 32']);
+assert.deepEqual(tick(2),['Test (1)','2024: 1']);
