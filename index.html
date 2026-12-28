@@ -1585,6 +1585,17 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                     const groupedTasks = {};
                     const daysThreshold = sortField === 'plan_ornegi' ? 0 : warningThreshold;
                     relevantData.forEach((task, index) => {
+                        // Plan örneği: Teknik Bilgi ve Belge Örnekleri fen kaydı almadan gelir; süre başvuru tarihinden sayılır.
+                        if (sortField === 'plan_ornegi') {
+                            const fs0 = task['fen kayıt tarihi'], fd0 = fs0 && !/^000/.test(String(fs0)) ? new Date(fs0) : null;
+                            const bd0 = task['başvuru tarihi'] ? new Date(task['başvuru tarihi']) : null;
+                            const ref = fd0 && !isNaN(fd0) && fd0.getFullYear() > 1900 ? fd0 : (bd0 && !isNaN(bd0) ? bd0 : null);
+                            const st0 = String(task['başvuru durumu'] || '').toLocaleLowerCase('tr');
+                            if (st0.includes('eksiklikten iade edildi') || st0.includes('tescile gönderildi')) return;
+                            const fn0 = task['fen kayıt no'], okNo = fn0 != null && fn0 !== 0 && fn0 !== '0' && fn0 !== '';
+                            groupedTasks['p-' + index] = { fenKayitNo: okNo ? fn0 : 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: ref ? Math.max(0, Math.floor((today - ref) / 86400000)) : 0, personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: fd0 && !isNaN(fd0) && fd0.getFullYear() > 1900 ? fs0 : '', basvuruAciklama: task['başvuru açıklama'] || '', rawTask: task };
+                            return;
+                        }
                         const fStr = task['fen kayıt tarihi'];
                         if (fStr && fStr !== '0001-01-01') {
                             const fenKayitDate = new Date(fStr);
