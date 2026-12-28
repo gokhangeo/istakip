@@ -300,8 +300,8 @@
 .geoFoot a{color:inherit}
 .geoScroll svg.geoFocus{animation:geoZoom .45s ease-out}
 @keyframes geoZoom{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
-.geoScroll .focusShape{fill:#1fae9d;stroke:white;stroke-width:2.5;filter:drop-shadow(0 6px 14px #0b5c5640);cursor:zoom-out}
-.geoScroll .focusShape:hover{fill:#17998a}
+.geoScroll .focusShape{stroke:white;stroke-width:2.5;filter:drop-shadow(0 6px 14px #0b5c5640);cursor:zoom-out;transition:opacity .2s}
+.geoScroll .focusShape:hover{opacity:.85}
 .geoScroll .focusName{font-size:1em;fill:#0e283e;stroke-width:.18em}
 .geoScroll .focusCount{font-size:.8em;fill:#08534d;stroke-width:.18em}
 .geoStaff .staffRow{display:grid;grid-template-columns:1.5fr 1fr 48px;gap:10px;align-items:center;padding:11px 12px;border-bottom:1px solid #e7eef3;font:14px 'Segoe UI',sans-serif;color:#19354a;animation:countIn .35s ease-out}
@@ -4138,17 +4138,20 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince}){
  const click=n=>{if(catalog.has(n))pick(selected(n)&&chosen.length===catalog.get(n).size?[]:[...catalog.get(n)])}
  const fmt=v=>v.toLocaleString('tr-TR')
  const colors=['#b6e8dc','#7dd8c5','#38bcae','#108e88','#076160']
- // Tek ilçe seçiliyse harita o ilçeye yakınlaşır, sağdaki liste o ilçenin personeline döner.
- const focusNames=city?layout.filter(t=>selected(t.n)).map(t=>t.n):[],focus=focusNames.length===1?focusNames[0]:''
- const box=useMemo(()=>{if(!focus||!atlas[city]||!atlas[city][focus])return null
-  const v=(atlas[city][focus][0].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
-  for(let i=0;i+1<v.length;i+=2){x0=Math.min(x0,v[i]);x1=Math.max(x1,v[i]);y0=Math.min(y0,v[i+1]);y1=Math.max(y1,v[i+1])}
-  const w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.12;return {x0,y0,w,h,pad,cx:x0+w/2,cy:y0+h/2,size:Math.max(w,h)}},[city,focus])
+ // İlçe seçiliyse harita yalnız seçilen ilçelere yakınlaşır, sağdaki liste o ilçelerin personeline döner.
+ const focusNames=city?layout.filter(t=>selected(t.n)).map(t=>t.n):[],focus=focusNames.join(', '),focusKey=focusNames.join('|')
+ const box=useMemo(()=>{if(!focusNames.length||!atlas[city])return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,parts={}
+  for(const n of focusNames){if(!atlas[city][n])continue;let a=1e9,b=1e9,c=-1e9,d=-1e9;const v=(atlas[city][n][0].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number)
+   for(let i=0;i+1<v.length;i+=2){a=Math.min(a,v[i]);c=Math.max(c,v[i]);b=Math.min(b,v[i+1]);d=Math.max(d,v[i+1])}
+   parts[n]={cx:(a+c)/2,cy:(b+d)/2};x0=Math.min(x0,a);x1=Math.max(x1,c);y0=Math.min(y0,b);y1=Math.max(y1,d)}
+  if(x0>x1)return null
+  const w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.1;return {x0,y0,w,h,pad,cx:x0+w/2,cy:y0+h/2,size:Math.max(w,h),parts}},[city,focusKey])
  const palette=['#0f9f94','#4f6bed','#f2994a','#e5484d','#12b76a','#8e5cf7','#e0499b','#0ba5ec','#f79009','#6172f3','#15b79e','#d444f1']
- const staff=useMemo(()=>{if(!focus)return [];const m=new Map()
-  records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(n!==focus)return
+ const shades=['#1fae9d','#4f8fe8','#f2a65a','#9b7bea','#e0699b','#16b3d6','#7fbf4d','#e5786d','#5cc6b4','#c98be6','#58a6ff','#e3b341']
+ const staff=useMemo(()=>{if(!focusNames.length)return [];const m=new Map()
+  records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!focusNames.includes(n))return
    ;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].forEach(p=>m.set(p,(m.get(p)||0)+1))})
-  return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[focus,records,city])
+  return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[focusKey,records,city])
  const staffHigh=Math.max(1,...staff.map(x=>x[1]))
  const panel=useRef(null)
  useEffect(()=>{function changed(){expand(document.fullscreenElement===panel.current)}function esc(e){if(e.key==='Escape')expand(false)}
@@ -4159,27 +4162,28 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince}){
  <div className="geoHead"><div><h3>{city?city+' · ':''}İlçe yoğunluğu</h3><span>{title} <strong key={records.length}>{fmt(records.length)}</strong></span></div>
  <div>{scope.length!==1&&<select aria-label="Harita ili" value={city} onChange={e=>{pick([]);if(cities.length)pickProvince([e.target.value]);else set(e.target.value)}}><option disabled value="">İl seçin</option>{(scope.length?scope:cityKeys).map(c=><option key={c}>{c}</option>)}</select>}
  {city&&<button onClick={()=>pick([])} disabled={!chosen.length}>Tüm ilçeler</button>}
- {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected)}>JPEG indir ↓</button>}
+ {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff,palette,shades})}>JPEG indir ↓</button>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
  {!city?<p>{cities.length?'Raporda birden çok il var. Haritasını görmek istediğiniz ili seçin.':'İl bilgisi bulunamadı. Harita için il seçin.'}</p>:
- <React.Fragment><div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={focus+' ilçe haritası'}>
- <path d={atlas[city][focus][0]} className="focusShape" vectorEffect="non-scaling-stroke" role="button" aria-label={focus} onClick={()=>click(focus)}><title>{focus+' ('+fmt(counts.get(focus)||0)+') · tüm ilçelere dönmek için tıklayın'}</title></path>
- <g transform={'translate('+box.cx+' '+box.cy+')'} style={{fontSize:box.size/14+'px'}} onClick={()=>click(focus)}><text textAnchor="middle" y="-0.2em" className="focusName">{focus}</text><text textAnchor="middle" y="1.1em" key={counts.get(focus)} className="districtNumber focusCount">{fmt(counts.get(focus)||0)} işlem</text></g>
+ <React.Fragment><div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" key={focusKey} viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={focus+' haritası'} style={{fontSize:box.size/(focusNames.length>1?22:14)+'px'}}>
+ {focusNames.map((n,i)=><path d={atlas[city][n][0]} key={n} className="focusShape" style={{fill:shades[i%shades.length]}} vectorEffect="non-scaling-stroke" role="button" aria-label={n} onClick={()=>click(n)}><title>{n+' ('+fmt(counts.get(n)||0)+')'}</title></path>)}
+ {focusNames.map(n=>box.parts[n]&&<g key={n} transform={'translate('+box.parts[n].cx+' '+box.parts[n].cy+')'} onClick={()=>click(n)}><text textAnchor="middle" y="-0.2em" className="focusName">{n}</text><text textAnchor="middle" y="1.1em" key={counts.get(n)} className="districtNumber focusCount">{fmt(counts.get(n)||0)} işlem</text></g>)}
  </svg>:<svg viewBox="-50 -20 780 505" aria-label={city+' ilçe haritası'}>
  {layout.map(({n})=>{let v=counts.get(n);return <path d={atlas[city][n][0]} key={n} className={selected(n)?'active':''} fill={v?colors[Math.ceil(v*5/high)-1]:'#dce6ed'} tabIndex={catalog.has(n)?0:-1} role="button" aria-label={n+' ('+v+')'} onClick={()=>click(n)} onKeyDown={e=>{if(e.key==='Enter')click(n)}}><title>{n+' ('+fmt(v)+')'}</title></path>})}
  {layout.map(({n,a,b,x,y})=>Math.hypot(x-a,y-b)>13&&<line key={n} x1={x} y1={y} x2={a} y2={b}/>)}
  {layout.map(({n,a,b,label})=><g key={n} onClick={()=>click(n)} transform={'translate('+a+' '+b+')'}><text textAnchor="middle" y="-2">{label}</text><text textAnchor="middle" y="15" key={counts.get(n)} className="districtNumber">({fmt(counts.get(n))})</text></g>)}
  </svg>}</div>
- {focus?<div className="geoList geoStaff"><div>{focus} · Personel <span>İşlem sayısı</span></div>{staff.map(([n,v],i)=>{const c=palette[i%palette.length],eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n));return <div className="staffRow" key={n}><b><i style={{background:c}}/>{n}{eng&&<small>Müh.</small>}</b><span className="bar"><em style={{width:(v*100/staffHigh)+'%',background:c}}/></span><strong style={{color:c}}>{fmt(v)}</strong></div>})}{!staff.length&&<p>Bu ilçede personel bilgisi olan kayıt yok.</p>}</div>:
+ {focusNames.length?<div className="geoList geoStaff"><div>{focusNames.length>2?focusNames.length+' ilçe':focus} · Personel <span>İşlem sayısı</span></div>{staff.map(([n,v],i)=>{const c=palette[i%palette.length],eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n));return <div className="staffRow" key={n}><b><i style={{background:c}}/>{n}{eng&&<small>Müh.</small>}</b><span className="bar"><em style={{width:(v*100/staffHigh)+'%',background:c}}/></span><strong style={{color:c}}>{fmt(v)}</strong></div>})}{!staff.length&&<p>Bu ilçede personel bilgisi olan kayıt yok.</p>}</div>:
  <div className="geoList"><div>İlçe <span>İşlem sayısı</span></div>{[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).map(([n,v])=><button key={n} disabled={!catalog.has(n)} className={selected(n)?'active':''} onClick={()=>click(n)}><b>{n}</b><i><em style={{width:(v*100/high)+'%'}}/></i><strong>{fmt(v)}</strong></button>)}{unknown>0&&<div>İlçesi eşleşmeyen <span>{fmt(unknown)}</span></div>}</div>}
  </div></React.Fragment>}
  </section>
 }
 
-function saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected){
- const entries=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))
- if(unknown)entries.push(['Eşleşmeyen',unknown])
+function saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,focus){
+ const entries=focus?focus.staff.slice():[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))
+ if(unknown&&!focus)entries.push(['Eşleşmeyen',unknown])
+ if(focus){high=Math.max(1,...entries.map(e=>e[1]))}
  const cols=entries.length>20?2:1,rows=Math.ceil(entries.length/cols),height=Math.max(900,175+rows*39),width=1600+(cols-1)*375
  const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2
  const g=canvas.getContext('2d');g.scale(2,2)
@@ -4192,17 +4196,26 @@ function saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,s
  rect(0,0,width,height,'#fff');rect(0,0,width,110,'#102940');rect(34,25,5,60,'#31dcc1')
  txt(city+'  ·  İlçe yoğunluğu',60,53,32,'white');txt('MEGSİS   /   '+new Date().toLocaleDateString('tr-TR'),60,84,17,'#b1cdd9')
  txt(title,width-40,43,19,'#b1cdd9','right');txt(fmt(records.length),width-40,85,36,'#74ecd5','right')
+ if(focus){const B=focus.box,W=1060,H=height-170,sc=Math.min(W/(B.w+B.pad*2),H/(B.h+B.pad*2)),ox=60+(W-(B.w+B.pad*2)*sc)/2,oy=140+(H-(B.h+B.pad*2)*sc)/2
+  g.save();g.translate(ox,oy);g.scale(sc,sc);g.translate(-(B.x0-B.pad),-(B.y0-B.pad))
+  focus.names.forEach((n,i)=>{const path=new Path2D(atlas[city][n][0]);g.shadowColor='rgba(11,92,86,.25)';g.shadowBlur=18;g.fillStyle=focus.shades[i%focus.shades.length];g.fill(path);g.shadowBlur=0;g.strokeStyle='white';g.lineWidth=2.5/sc;g.stroke(path)})
+  g.restore()
+  const big=focus.names.length>1?20:34
+  focus.names.forEach(n=>{const p=focus.box.parts[n];if(!p)return;const x=ox+(p.cx-(B.x0-B.pad))*sc,y=oy+(p.cy-(B.y0-B.pad))*sc;txt(n,x,y-4,big,'#0e283e','center',400,true);txt(fmt(counts.get(n)||0)+' işlem',x,y+big,big*.8,'#08534d','center',300,true)})
+ }else{
  g.save();g.translate(82,110+(height-110-460*1.45)/2);g.scale(1.45,1.45)
  for(const {n} of layout){const v=counts.get(n),path=new Path2D(atlas[city][n][0]);g.fillStyle=selected(n)?'#f2b455':v?colors[Math.ceil(v*5/high)-1]:'#dce6ed';g.fill(path);g.strokeStyle='white';g.lineWidth=1.3;g.stroke(path)}
  for(const {a,b,x,y} of layout)if(Math.hypot(x-a,y-b)>13){g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.strokeStyle='#39586d';g.lineWidth=.9;g.stroke()}
  for(const {n,label,a,b} of layout){txt(label,a,b-2,15,'#0e283e','center',180,true);txt('('+fmt(counts.get(n))+')',a,b+15,14,'#093f47','center',130,true)}
  g.restore()
+ }
  const step=(height-190)/rows
  for(let k=0;k<cols;k++){
- const left=1180+k*375;rect(left,136,365,41,'#edf5f7');txt('İlçe',left+11,163,17,'#475d70');txt('İşlem sayısı',left+351,163,17,'#475d70','right')
+ const left=1180+k*375;rect(left,136,365,41,'#edf5f7');txt(focus?(focus.names.length>2?focus.names.length+' ilçe':focus.names.join(', '))+' · Personel':'İlçe',left+11,163,17,'#475d70','left',230);txt('İşlem sayısı',left+351,163,17,'#475d70','right')
  entries.slice(k*rows,(k+1)*rows).forEach(([n,v],j)=>{
- let y=178+(j+.5)*step
- txt(n,left+10,y+6,17,'#16324b','left',162);rect(left+179,y-3,88,7,'#e7f2f2');rect(left+179,y-3,88*Math.min(v/high,1),7,'#0aab95');txt(fmt(v),left+351,y+6,18,'#096e65','right',78);rect(left,y+step/2-1,365,1,'#e1ebee')
+ let y=178+(j+.5)*step,c=focus?focus.palette[(k*rows+j)%focus.palette.length]:'#0aab95'
+ if(focus){g.beginPath();g.arc(left+16,y,5,0,7);g.fillStyle=c;g.fill()}
+ txt(n,left+(focus?28:10),y+6,17,'#16324b','left',focus?148:162);rect(left+179,y-3,88,7,'#e7f2f2');rect(left+179,y-3,88*Math.min(v/high,1),7,c);txt(fmt(v),left+351,y+6,18,focus?c:'#096e65','right',78);rect(left,y+step/2-1,365,1,'#e1ebee')
  })
  }
  canvas.toBlob(async blob=>{
