@@ -3666,6 +3666,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                 const normalizedName = normalizeName(name);
                 return engineers.some(eng => normalizeName(eng) === normalizedName);
             };
+            window.megsisIsEngineer = isEngineer;
 
             const handleFile = async (e) => {
                 const inputElement = e.target;
@@ -4243,7 +4244,16 @@ function returnReport(list,chat,scope,mode){
  doc.setFontSize(9);doc.text(new Date().toLocaleDateString('tr-TR'),280,14,{align:'right'})
  doc.autoTable({didParseCell:info=>{if(info.section==='body'&&info.cell.raw==='İade sebebine bak'){info.cell.styles.fillColor=[255,239,196];info.cell.styles.textColor=[128,63,0]}},head:[head],body,startY:20,margin:{top:15,left:11,right:11,bottom:15},styles:{font:'Liberation',fontStyle:'normal',fontSize:8,cellPadding:2.2,overflow:'linebreak'},headStyles:{fontStyle:'normal',fillColor:[9,103,99]},rowPageBreak:'avoid',columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,{cellWidth}]))})
  }
- table('İade gerekçeleri  ·  '+list.length+' kayıt',['İlçe / başvuru','İade tarihi / İade eden','Görevli Personeller','İşlem','Durum / kategori','Kaynak notu','Not tarihi / yazan'],data.map((a,i)=>[a[0]+'\n'+a[1],a[2]+'\n'+a[3],list[i].team.join('\n')||'—',a[4],a[10]==='İade sebebine bak'?a[10]:a[5]+'\n'+(a[5]===a[6]?a[10]:a[6]),a[7],a[8]+'\n'+a[9]]),[26,33,42,32,32,76,33])
+ const cells=data.map((a,i)=>[a[0]+'\n'+a[1],a[2]+'\n'+a[3],list[i].team.join('\n')||'—',a[4],a[10]==='İade sebebine bak'?a[10]:a[5]+'\n'+(a[5]===a[6]?a[10]:a[6]),a[7],a[8]+'\n'+a[9]])
+ let body=cells,title='İade gerekçeleri  ·  '+list.length+' kayıt'
+ if(mode==='pdf-eng'||mode==='pdf-other'){
+  const eng=n=>!!(window.megsisIsEngineer&&window.megsisIsEngineer(n)),want=mode==='pdf-eng'
+  const names=[...new Set(list.flatMap(x=>x.team))].filter(n=>eng(n)===want).sort((a,b)=>a.localeCompare(b,'tr'))
+  if(!names.length)throw Error(want?'Bu listede mühendis yok. Mühendis listesini (Mühendis.xlsx) yüklediğinizden emin olun.':'Bu listede mühendis dışı personel yok.')
+  body=[];names.forEach(n=>{const idx=list.map((x,i)=>x.team.includes(n)?i:-1).filter(i=>i>=0);body.push([{content:n+(want?' (Müh.)':'')+'  ·  '+idx.length+' iade',colSpan:7,styles:{fillColor:want?[29,78,216]:[9,103,99],textColor:[255,255,255],fontSize:9}}]);idx.forEach(i=>body.push(cells[i]))})
+  title=(want?'Mühendis bazlı':'Personel bazlı')+' iade gerekçeleri  ·  '+list.length+' kayıt · '+names.length+' kişi'
+ }
+ table(title,['İlçe / başvuru','İade tarihi / İade eden','Görevli Personeller','İşlem','Durum / kategori','Kaynak notu','Not tarihi / yazan'],body,[26,33,42,32,32,76,33])
  if(chat.length){doc.addPage();table('Yazılı sohbet',['Kapsam','Soru','Yanıt'],chat.map(t=>[t.scope,t.q,t.a]),[50,65,159])}
  let total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('Liberation','normal');doc.setFontSize(8);doc.text('MEGSİS   •   İade takibi  /  '+i+'  /  '+total,11,204)}
  doc.save(file+'.pdf')
@@ -4603,7 +4613,7 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  }catch(e){say('Önceki analiz raporu okunamadı.')}}
  function download(mode){try{returnReport(list,chat,scope,mode)}catch(e){error(e)}}
  return <div className="rvShade"><div className="rv" role="dialog" aria-label="İade analizi">
- <header><div><b>MEGSİS　 /　 İade analizi</b><small>{scope}</small></div><button disabled={!list.length} onClick={()=>download('xls')}>Excel ↓</button><button disabled={!list.length} onClick={()=>download('pdf')}>PDF ↓</button><button onClick={close}>Kapat ×</button></header>
+ <header><div><b>MEGSİS　 /　 İade analizi</b><small>{scope}</small></div><button disabled={!list.length} onClick={()=>download('xls')}>Excel ↓</button><button disabled={!list.length} onClick={()=>download('pdf')}>PDF ↓</button><button disabled={!list.length} onClick={()=>download('pdf-eng')}>Mühendis bazlı PDF ↓</button><button disabled={!list.length} onClick={()=>download('pdf-other')}>Personel bazlı PDF ↓</button><button onClick={close}>Kapat ×</button></header>
  <div className="rvGrid"><main>
  <div className="rvCounters">{['','Açık gerekçe','Olası gerekçe','İnceleme gerekli'].map(k=><button key={k} className={k===flag?'sel':''} onClick={()=>mark(k)}>{k||'Tüm iadeler'}<b>{k?rows.filter(x=>x.flag===k).length:rows.length}</b></button>)}</div>
  <div className="rvTools"><select value={district} onChange={e=>choose(e.target.value)}><option value="">Tüm ilçeler</option>{groupCounts(rows,x=>x.district).map(([n])=><option key={n}>{n}</option>)}</select>
