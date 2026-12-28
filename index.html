@@ -4243,7 +4243,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  return m
  },[city,data])
  // Gecikme görünümü: Uyarı tablosundaki satırlar (bekleme günü) ilçe ilçe.
- const waitingMode=!specialModes.includes(sortField),canDelay=(warnings||[]).some(r=>typeof r.beklemeSuresi==='number')
+ const waitingMode=!specialModes.includes(sortField),canDelay=waitingMode||gmode>0||(warnings||[]).some(r=>typeof r.beklemeSuresi==='number')
  const gBase=useMemo(()=>{if(!gmode||!city)return null;const by=new Map(),rows=[]
   ;(warnings||[]).forEach((r,i)=>{const d=r.beklemeSuresi;if(typeof d!=='number'||d<gmode)return
    const t0=r.rawTask||{},prov=t0._province||r.il;if(prov&&geoCity(prov)!==city)return
