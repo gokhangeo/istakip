@@ -392,6 +392,7 @@
 .gPick{background:#102940!important;color:white!important;border-color:#102940!important}
 .gIslemGrid strong{text-align:right;color:#9b1c1c;font-size:16px}.gIslemGrid strong small{display:block;color:#64748b;font-size:11px;font-weight:600}
 .gSort{cursor:pointer;user-select:none;white-space:nowrap}.gSort:hover{color:#0f9f94}.gSort i{font-style:normal;color:#94a3b8;font-size:11px}
+.gRaw{white-space:pre-line;max-height:110px;overflow:auto;min-width:260px;font-size:12.5px;line-height:1.35}
 .gPer{display:block;line-height:1.35}.gDurum{font-weight:600;color:#16324b;margin-right:6px}.gIade{display:inline-block;background:#dc2626;color:white;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin:0 0 3px}.gZemin{max-width:240px}
 .gAlert{display:inline-block;background:#fecaca;color:#991b1b;font-weight:700;border-radius:6px;padding:1px 7px;margin:0 6px 3px 0;font-size:12px}
 .gDay{display:inline-block;border-radius:14px;padding:3px 10px;font-weight:700;white-space:nowrap}
@@ -1479,7 +1480,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         const fenKayitNo = d['fen kayıt no']; const key = `${fenKayitNo}-${d['ilçe']}-${index}`;
                         if (fenKayitTarihi && fenKayitTarihi >= oneHundredFiftyDaysAgo) {
                             if (fenKayitNo && !groupedTasks[key]) {
-                                groupedTasks[key] = { fenKayitNo: fenKayitNo, il: d._province || '', ilce: d['ilçe'] || '', islem: d['işlem'] || '', zemin: d['zemin'] || '', basvuruDurumu: d['başvuru durumu'] || '', basvuruAciklama: d['başvuru açıklama'] || '', personnelRaw: d['görevli personel'] || '', fenKayitTarihi: d['fen kayıt tarihi'] || '', rawTask: d };
+                                groupedTasks[key] = { fenKayitNo: fenKayitNo, il: d._province || '', ilce: d['ilçe'] || '', islem: d['işlem'] || '', zemin: d['zemin'] || '', basvuruDurumu: d['başvuru durumu'] || '', basvuruAciklama: d['başvuru açıklama'] || '', personnelRaw: d['görevli personel'] || '', fenKayitTarihi: (/^000/.test(String(d['fen kayıt tarihi'] || '')) ? '' : (d['fen kayıt tarihi'] || '')), rawTask: d };
                             }
                         }
                     });
@@ -1496,7 +1497,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         const fenKayitNo = d['fen kayıt no']; const key = `${fenKayitNo}-${d['ilçe']}-${index}`;
                         if (fenKayitTarihi && fenKayitTarihi >= oneHundredDaysAgo) {
                             if (fenKayitNo && !groupedTasks[key]) {
-                                groupedTasks[key] = { fenKayitNo: fenKayitNo, il: d._province || '', ilce: d['ilçe'] || '', islem: d['işlem'] || '', zemin: d['zemin'] || '', basvuruDurumu: d['başvuru durumu'] || '', basvuruAciklama: d['başvuru açıklama'] || '', personnelRaw: d['görevli personel'] || '', basvuruTarihi: d['başvuru tarihi'] || '', fenKayitTarihi: d['fen kayıt tarihi'] || '', rawTask: d };
+                                groupedTasks[key] = { fenKayitNo: fenKayitNo, il: d._province || '', ilce: d['ilçe'] || '', islem: d['işlem'] || '', zemin: d['zemin'] || '', basvuruDurumu: d['başvuru durumu'] || '', basvuruAciklama: d['başvuru açıklama'] || '', personnelRaw: d['görevli personel'] || '', basvuruTarihi: d['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(d['fen kayıt tarihi'] || '')) ? '' : (d['fen kayıt tarihi'] || '')), rawTask: d };
                             }
                         }
                     });
@@ -1509,7 +1510,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             const bStr = task['başvuru tarihi']; let diffDays = 0;
                             if (bStr) { const basvuruDate = new Date(bStr); if (!isNaN(basvuruDate) && basvuruDate.getFullYear() > 1900) { diffDays = (today - basvuruDate) / (1000 * 60 * 60 * 24); } }
                             const fenKayitNo = task['fen kayıt no']; const key = `iade_edilen-${index}`;
-                            groupedTasks[key] = { fenKayitNo: fenKayitNo || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '', rawTask: task };
+                            groupedTasks[key] = { fenKayitNo: fenKayitNo || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')), rawTask: task };
                         }
                     });
                     finalRows = Object.values(groupedTasks).sort((a, b) => b.beklemeSuresi - a.beklemeSuresi);
@@ -1528,7 +1529,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                                     if (diffDays >= 1) { 
                                         const key = `${task['fen kayıt no'] || index}-${task['ilçe']}`;
                                         if (!groupedTasks[key]) {
-                                            groupedTasks[key] = { fenKayitNo: task['fen kayıt no'], il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '', rawTask: task };
+                                            groupedTasks[key] = { fenKayitNo: task['fen kayıt no'], il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')), rawTask: task };
                                         }
                                     }
                                 }
@@ -1546,7 +1547,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             kisaBasvuruAciklama: closedInfo.shortExplanation, olayTarihi: closedInfo.eventDate,
                             tescilTalepTarihi: requestInfo.requestDate,
                             beklemeSuresi: requestInfo.elapsedDays, personnelRaw: task['görevli personel'] || '',
-                            basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '',
+                            basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')),
                             rawTask: task };
                     }).filter(row => warningThreshold === 0 || (row.beklemeSuresi !== null && row.beklemeSuresi >= warningThreshold))
                       .sort((a, b) => (b.beklemeSuresi === null ? -1 : b.beklemeSuresi) - (a.beklemeSuresi === null ? -1 : a.beklemeSuresi));
@@ -1560,7 +1561,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             const bStr = task['başvuru tarihi']; let diffDays = 0;
                             if (bStr) { const basvuruDate = new Date(bStr); if (!isNaN(basvuruDate) && basvuruDate.getFullYear() > 1900) { diffDays = (today - basvuruDate) / (1000 * 60 * 60 * 24); } }
                             const key = `fen_kayit_yok-${index}`;
-                            if (diffDays >= warningThreshold) groupedTasks[key] = { fenKayitNo: fenKayitNo || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '', rawTask: task };
+                            if (diffDays >= warningThreshold) groupedTasks[key] = { fenKayitNo: fenKayitNo || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')), rawTask: task };
                         }
                     });
                     finalRows = Object.values(groupedTasks).sort((a, b) => b.beklemeSuresi - a.beklemeSuresi);
@@ -1574,7 +1575,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             const bStr = task['başvuru tarihi']; let diffDays = 0;
                             if (bStr) { const basvuruDate = new Date(bStr); if (!isNaN(basvuruDate) && basvuruDate.getFullYear() > 1900) { diffDays = (today - basvuruDate) / (1000 * 60 * 60 * 24); } }
                             const key = `harci_yatirilmayan-${index}`;
-                            groupedTasks[key] = { fenKayitNo: task['fen kayıt no'] || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '', rawTask: task };
+                            groupedTasks[key] = { fenKayitNo: task['fen kayıt no'] || 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', basvuruAciklama: task['başvuru açıklama'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')), rawTask: task };
                         }
                     });
                     finalRows = Object.values(groupedTasks).sort((a, b) => b.beklemeSuresi - a.beklemeSuresi);
@@ -1596,7 +1597,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                                 if (diffDays >= daysThreshold && !isClosed && hasValidFenKayitNo) {
                                     const key = `${fenKayitNo}-${task['ilçe']}-${index}`;
                                     if (!groupedTasks[key]) {
-                                        groupedTasks[key] = { fenKayitNo: fenKayitNo, il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: task['fen kayıt tarihi'] || '', rawTask: task };
+                                        groupedTasks[key] = { fenKayitNo: fenKayitNo, il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: Math.floor(diffDays), personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: (/^000/.test(String(task['fen kayıt tarihi'] || '')) ? '' : (task['fen kayıt tarihi'] || '')), rawTask: task };
                                     }
                                 }
                             }
@@ -1733,16 +1734,16 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                 const rowsToExport = displayedRows;
 
                 if (isClosedMode) {
-                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi, 'Fen Kayıt No': row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Tescil Talep Tarihi': row.tescilTalepTarihi || '—', 'Başvuru Açıklama': row.kisaBasvuruAciklama, [elapsedDaysLabel]: row.beklemeSuresi === null ? '—' : row.beklemeSuresi }));
+                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi || '—', 'Fen Kayıt No': (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '—' : row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Tescil Talep Tarihi': row.tescilTalepTarihi || '—', 'Başvuru Açıklama': row.kisaBasvuruAciklama, [elapsedDaysLabel]: row.beklemeSuresi === null ? '—' : row.beklemeSuresi }));
                     cols = [{ wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 40 }, { wch: 25 }, { wch: 15 }, { wch: 60 }, { wch: 24 }];
                 } else if (sortField === 'fen_kayit_alinmayan' || sortField === 'harci_yatirilmayan' || sortField === 'iade edilen') {
-                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Başvuru Tarihi': row.basvuruTarihi, 'Fen Kayıt Tarihi': row.fenKayitTarihi, 'Fen Kayıt No': row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Bekleme Süresi (Gün)': row.beklemeSuresi, 'Başvuru Açıklama': row.basvuruAciklama }));
+                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Başvuru Tarihi': row.basvuruTarihi, 'Fen Kayıt Tarihi': row.fenKayitTarihi || '—', 'Fen Kayıt No': (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '—' : row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Bekleme Süresi (Gün)': row.beklemeSuresi, 'Başvuru Açıklama': row.basvuruAciklama }));
                     cols = [ { wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 40 }, { wch: 25 }, { wch: 20 }, { wch: 50 } ];
                 } else if (sortField === 'uygun_olmayan_iade' || sortField === 'onemli_isler') {
-                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi, 'Fen Kayıt No': row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Başvuru Açıklama': row.basvuruAciklama }));
+                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi || '—', 'Fen Kayıt No': (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '—' : row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Başvuru Açıklama': row.basvuruAciklama }));
                     cols = [ { wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 40 }, { wch: 25 }, { wch: 50 }];
                 } else {
-                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi, 'Fen Kayıt No': row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Bekleme Süresi (Gün)': row.beklemeSuresi }));
+                    dataToExport = rowsToExport.map(row => ({ 'Personel': getPersonnelTextForExport(row), 'Fen Kayıt Tarihi': row.fenKayitTarihi || '—', 'Fen Kayıt No': (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '—' : row.fenKayitNo, 'İlçe': row.ilce, 'İşlem': row.islem, 'Zemin': formatZemin(row.zemin), 'Başvuru Durumu': row.basvuruDurumu, 'Bekleme Süresi (Gün)': row.beklemeSuresi }));
                     cols = [ { wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 40 }, { wch: 25 }, { wch: 20 } ];
                 }
                 
@@ -1820,26 +1821,26 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
 
                 if (isClosedMode) {
                     head = [[tr('Personel'), tr('Fen Kayit Tar.'), tr('F.K. No'), tr('Ilce'), tr('Islem'), tr('Zemin'), tr('Basvuru Aciklama'), tr(elapsedDaysLabel)]];
-                    body = displayedRows.map(row => [tr(getPersonnelTextForExport(row).replace(/\n/g, ', ')), row.fenKayitTarihi || '', row.fenKayitNo || '', tr(row.ilce), tr(row.islem), tr(formatZemin(row.zemin)), tr(row.kisaBasvuruAciklama), row.beklemeSuresi === null ? '—' : row.beklemeSuresi]);
+                    body = displayedRows.map(row => [tr(getPersonnelTextForExport(row).replace(/\n/g, ', ')), row.fenKayitTarihi || '-', (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '-' : row.fenKayitNo, tr(row.ilce), tr(row.islem), tr(formatZemin(row.zemin)), tr(row.kisaBasvuruAciklama), row.beklemeSuresi === null ? '—' : row.beklemeSuresi]);
                 } else if (sortField === 'fen_kayit_alinmayan' || sortField === 'harci_yatirilmayan' || sortField === 'iade edilen') {
                     head = [[tr("Personel"), tr("Basvuru Tar."), tr("Fen Kayit Tar."), tr("F.K. No"), tr("Ilce"), tr("Islem"), tr("Zemin"), tr("Durumu"), tr("Sure"), tr("Aciklama")]];
                     body = displayedRows.map(row => [
                         tr(getPersonnelTextForExport(row).replace(/\n/g, ', ')),
-                        row.basvuruTarihi || '', row.fenKayitTarihi || '', row.fenKayitNo || '',
+                        row.basvuruTarihi || '', row.fenKayitTarihi || '-', (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '-' : row.fenKayitNo,
                         tr(row.ilce), tr(row.islem), tr(formatZemin(row.zemin)), tr(row.basvuruDurumu), row.beklemeSuresi, tr(row.basvuruAciklama)
                     ]);
                 } else if (sortField === 'uygun_olmayan_iade' || sortField === 'onemli_isler') {
                     head = [[tr("Personel"), tr("Fen Kayit Tar."), tr("F.K. No"), tr("Ilce"), tr("Islem"), tr("Zemin"), tr("Durumu"), tr("Aciklama")]];
                     body = displayedRows.map(row => [
                         tr(getPersonnelTextForExport(row).replace(/\n/g, ', ')),
-                        row.fenKayitTarihi || '', row.fenKayitNo || '',
+                        row.fenKayitTarihi || '-', (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '-' : row.fenKayitNo,
                         tr(row.ilce), tr(row.islem), tr(formatZemin(row.zemin)), tr(row.basvuruDurumu), tr(row.basvuruAciklama)
                     ]);
                 } else {
                     head = [[tr("Personel"), tr("Fen Kayit Tar."), tr("F.K. No"), tr("Ilce"), tr("Islem"), tr("Zemin"), tr("Durumu"), tr("Bekleme")]];
                     body = displayedRows.map(row => [
                         tr(getPersonnelTextForExport(row).replace(/\n/g, ', ')),
-                        row.fenKayitTarihi || '', row.fenKayitNo || '',
+                        row.fenKayitTarihi || '-', (!row.fenKayitNo || row.fenKayitNo === 'Yok') ? '-' : row.fenKayitNo,
                         tr(row.ilce), tr(row.islem), tr(formatZemin(row.zemin)), tr(row.basvuruDurumu), row.beklemeSuresi
                     ]);
                 }
@@ -1977,7 +1978,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                                             }
                                         </td>
                                         {(isFenKayitAlinmayan || isHarciYatirilmayan || isIadeEdilen) && <td>{row.basvuruTarihi}</td>}
-                                        <td>{row.fenKayitTarihi}</td><td className="col-fen-kayit-no">{row.fenKayitNo}</td><td className="col-ilce">{row.ilce}</td><td className="col-islem">{row.islem}</td>
+                                        <td>{row.fenKayitTarihi || '—'}</td><td className="col-fen-kayit-no">{!row.fenKayitNo || row.fenKayitNo === 'Yok' ? '—' : row.fenKayitNo}</td><td className="col-ilce">{row.ilce}</td><td className="col-islem">{row.islem}</td>
                                         <td className="col-zemin" style={{whiteSpace: 'pre-line'}}>{formatZemin(row.zemin)}</td>
                                         {!isClosedMode && (() => { const last = getLastApplicationNote(row.basvuruAciklama || (row.rawTask && row.rawTask['başvuru açıklama'])); return (
                                             <td>
@@ -4246,7 +4247,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    const t0=r.rawTask||{},prov=t0._province||r.il;if(prov&&geoCity(prov)!==city)return
    const n=resolveDistrict(city,t0._district||r.ilce,t0['kurum ad']);if(!n)return
    const t=tierOf(d),team=[...new Set(parsePersonnelWithStatus(r.personnelRaw).map(p=>p.name).filter(Boolean))]
-   rows.push({id:i,n,d,t,team,no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
+   rows.push({id:i,n,d,t,team,bt:okDate(t0['başvuru tarihi']?formatToTR(formatDate(t0['başvuru tarihi'])):''),no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
    let v=by.get(n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);by.set(n,v)})
   rows.sort((a,b)=>b.d-a.d);return {by,rows}},[gmode,warnings,city])
  // Çoktan seçmeli personel: harita, sayılar, işlem grafiği, liste ve PDF seçilen kişilere göre güncellenir.
@@ -4295,16 +4296,17 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    const n=resolveDistrict(city,t0._district||r.ilce,t0['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return
    const team=[...new Set(parsePersonnelWithStatus(r.personnelRaw).map(p=>p.name).filter(Boolean))];if(filtering&&!inPicked(team))return
    const d=typeof r.beklemeSuresi==='number'?r.beklemeSuresi:null
-   out.push({id:'d'+i,n,d,t:d==null?null:tierOf(d),team,no:String(r.fenKayitNo&&r.fenKayitNo!=='Yok'?r.fenKayitNo:'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})})
+   out.push({id:'d'+i,n,d,t:d==null?null:tierOf(d),team,bt:okDate(t0['başvuru tarihi']?formatToTR(formatDate(t0['başvuru tarihi'])):''),no:String(r.fenKayitNo&&r.fenKayitNo!=='Yok'?r.fenKayitNo:'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})})
   return out},[gData,warnings,focusKey,city,pickedKey])
  const pCounts=useMemo(()=>{if(!city)return [];if(gBase)return gStaff.map(([n,v])=>[n,v.c]);const m=new Map();records.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].filter(typeOk).forEach(p=>m.set(p,(m.get(p)||0)+1))});return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[gBase,gStaff,records,focusKey,city,pft])
  const ik=j=>(islemGroupMode==='grouped'?opGroup(j.islem):j.islem)||'Belirtilmemiş'
  const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(ik(j)):ik(j)===islemF)
  const trDate=x=>{const m=String(x||'').match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);return m?+(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')):null}
- const sortVal={no:j=>parseFloat(j.no)||null,n:j=>j.n,team:j=>j.team.join(', ')||null,islem:j=>j.islem||null,fk:j=>trDate(j.fk),note:j=>(j.note?j.note.txt:j.durum)||null,zemin:j=>j.zemin||null,durum:j=>j.durum||null,d:j=>j.d}
+ const sortVal={no:j=>parseFloat(j.no)||null,n:j=>j.n,team:j=>j.team.join(', ')||null,islem:j=>j.islem||null,fk:j=>trDate(j.fk),note:j=>(j.note?j.note.txt:j.durum)||null,zemin:j=>j.zemin||null,durum:j=>j.durum||null,bt:j=>trDate(j.bt),raw:j=>j.raw||null,d:j=>j.d}
  const jobs=(gData?scopeJobs:dRows).filter(islemMatch).slice().sort((a,b)=>{const f=sortVal[srt[0]],x=f(a),y=f(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'tr'))*srt[1]})
  const sortTh=(k,label)=><th key={k} className="gSort" onClick={()=>setSrt(srt[0]===k?[k,-srt[1]]:[k,k==='d'||k==='fk'||k==='no'?-1:1])}>{label}<i>{srt[0]===k?(srt[1]<0?' ▼':' ▲'):' ↕'}</i></th>
  const staffOptions=useMemo(()=>{if(gBase)return gStaff.map(([n])=>n);const m=new Set();records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(focusNames.length&&!focusNames.includes(n))return;parsePersonnelWithStatus(r['görevli personel']).forEach(p=>p.name&&typeOk(p.name)&&m.add(p.name))});return [...m].sort((a,b)=>a.localeCompare(b,'tr'))},[gBase,gStaff,records,focusKey,city,pft])
+ const fkMode=sortField==='fen_kayit_alinmayan'
  const topic=specialModes.includes(sortField)?getWarningFilterLabel(sortField,threshold)+(gData?' · '+gmode+'+ gün':''):gData?gmode+'+ gün bekleyen işler':'Tüm bekleyen işler'
  const islemTxt=islemF||(islemSel.length===1?islemSel[0]:islemSel.length?islemSel.length+' işlem':'')
  const islemRaw=islemF?[...new Set(jobs.map(j=>String(j.islem||'').trim()))]:null,mfKey=JSON.stringify([picked,islemRaw])
@@ -4345,9 +4347,9 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  {city&&islemStats.length>0&&<div className="gIslem"><div className="gJobsHead"><b>{focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):city} · işlem türlerine göre {gData?'bekleyen işler':'işlem sayıları'}</b><span>{islemStats.length} grup · çubuğa tıklayınca liste süzülür{islemF&&<button onClick={()=>setIslemF('')}>İşlem süzgecini kaldır ×</button>}</span></div>
  <div className="gIslemGrid">{islemStats.map(([k,v],i)=>{const mx=Math.max(...islemStats.map(x=>x[1].c));return <button key={k} className={islemF===k?'active':''} onClick={()=>setIslemF(islemF===k?'':k)} title={v.members?v.members.map(x=>x).join('\n'):k}><span className="gIslemName"><i>{v.members?'+':i+1}</i>{k}{v.members&&<small className="gIslemSub">{v.members.length} tür, her biri 3 veya daha az</small>}</span><span className="gIslemBar">{gData?v.t.map((q,ti)=>q>0&&<em key={ti} style={{width:(q*100/mx)+'%',background:tierColors[ti]}}>{q*100/mx>9?q:''}</em>):<em style={{width:(v.c*100/mx)+'%',background:palette[i%palette.length],color:'white'}}>{v.c*100/mx>9?v.c:''}</em>}</span><strong>{fmt(v.c)}{gData&&<small>{v.old} g</small>}</strong></button>})}</div></div>}
  {city&&<div className="gJobs"><div className="gJobsHead"><b>{focusNames.length?focus:city}{islemTxt?' · '+islemTxt:''} · {topic}{picked.length?' · '+(picked.length>2?picked.length+' personel':picked.join(', ')):''}</b><span>{fmt(jobs.length)} iş{picked.length>0&&<button onClick={()=>setPicked([])}>Personel seçimini kaldır ×</button>}</span></div>
- <div className="gScroll"><table><thead><tr>{sortTh('team','Personel')}{sortTh('fk','Fen Kayıt Tarihi')}{sortTh('no','Fen Kayıt No')}{sortTh('n','İlçe')}{sortTh('islem','İşlem')}{sortTh('zemin','Zemin')}{sortTh('durum','Başvuru Durumu')}{sortTh('d','Bekleme Süresi (Gün)')}</tr></thead><tbody>
- {jobs.slice(0,lim).map(j=><React.Fragment key={j.id}><tr onClick={()=>setOpen(openJob===j.id?null:j.id)} className={openJob===j.id?'open':''}><td style={{borderLeft:'6px solid '+(j.t==null?'#0f9f94':tierColors[j.t])}}>{j.team.length?j.team.map(p=><span key={p} className="gPer" style={window.megsisIsEngineer&&window.megsisIsEngineer(p)?{color:'#1d4ed8',fontWeight:600}:null}>{p}{window.megsisIsEngineer&&window.megsisIsEngineer(p)?' (Müh.)':''}</span>):'—'}</td><td>{j.fk||'—'}</td><td><b>{j.no}</b>{j.bno&&<small>{j.bno}</small>}</td><td>{j.n}</td><td>{j.islem}</td><td className="gZemin">{j.zemin?String(j.zemin).replace(/\s+/g,' '):'—'}</td><td className="gNote"><span className={alertStatus(j.durum)?'gAlert':'gDurum'}>{j.durum||'—'}</span>{typeof getLastApplicationNote==='function'&&getLastApplicationNote(j.raw).isReturned&&<span className="gIade">⚠ İade/İptal</span>}{j.note&&<small>{j.note.txt.slice(0,80)+(j.note.txt.length>80?'…':'')}</small>}</td><td>{j.t!=null?<span className="gDay" style={{background:tierColors[j.t]+'33',color:j.t===2?'#9b1c1c':'#8a4b10'}}>{j.d}</span>:'—'}</td></tr>
- {openJob===j.id&&<tr className="gDetail"><td colSpan="8"><b>Başvuru durumu:</b> {j.durum||'—'}<br/>{j.raw||'Açıklama yok'}</td></tr>}</React.Fragment>)}
+ <div className="gScroll"><table><thead><tr>{sortTh('team','Personel')}{fkMode&&sortTh('bt','Başvuru Tarihi')}{sortTh('fk','Fen Kayıt Tarihi')}{sortTh('no','Fen Kayıt No')}{sortTh('n','İlçe')}{sortTh('islem','İşlem')}{sortTh('zemin','Zemin')}{sortTh('durum','Başvuru Durumu')}{fkMode?sortTh('raw','Başvuru Açıklama'):sortTh('d','Bekleme Süresi (Gün)')}</tr></thead><tbody>
+ {jobs.slice(0,lim).map(j=><React.Fragment key={j.id}><tr onClick={()=>setOpen(openJob===j.id?null:j.id)} className={openJob===j.id?'open':''}><td style={{borderLeft:'6px solid '+(j.t==null?'#0f9f94':tierColors[j.t])}}>{j.team.length?j.team.map(p=><span key={p} className="gPer" style={window.megsisIsEngineer&&window.megsisIsEngineer(p)?{color:'#1d4ed8',fontWeight:600}:null}>{p}{window.megsisIsEngineer&&window.megsisIsEngineer(p)?' (Müh.)':''}</span>):'—'}</td>{fkMode&&<td>{j.bt||'—'}</td>}<td>{j.fk||'—'}</td><td><b>{j.no==='0'||j.no==='Yok'?'—':j.no}</b>{j.bno&&<small>{j.bno}</small>}</td><td>{j.n}</td><td>{j.islem}</td><td className="gZemin">{j.zemin?String(j.zemin).replace(/\s+/g,' '):'—'}</td><td className="gNote"><span className={alertStatus(j.durum)?'gAlert':'gDurum'}>{j.durum||'—'}</span>{typeof getLastApplicationNote==='function'&&getLastApplicationNote(j.raw).isReturned&&<span className="gIade">⚠ İade/İptal</span>}{j.note&&<small>{j.note.txt.slice(0,80)+(j.note.txt.length>80?'…':'')}</small>}</td><td>{fkMode?<div className="gRaw">{j.raw||'—'}</div>:j.t!=null?<span className="gDay" style={{background:tierColors[j.t]+'33',color:j.t===2?'#9b1c1c':'#8a4b10'}}>{j.d}</span>:'—'}</td></tr>
+ {openJob===j.id&&<tr className="gDetail"><td colSpan={fkMode?9:8}><b>Başvuru durumu:</b> {j.durum||'—'}<br/>{j.raw||'Açıklama yok'}</td></tr>}</React.Fragment>)}
  </tbody></table>{!jobs.length&&<p>Bu seçimde bekleyen iş yok.</p>}{lim<jobs.length&&<button className="gMore" onClick={()=>setLim(lim+200)}>Daha fazla göster ({fmt(jobs.length-lim)})</button>}</div></div>}
  </React.Fragment>}
  {pickOpen&&<div className="modal-overlay" onClick={()=>setPickOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}>
