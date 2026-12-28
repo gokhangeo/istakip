@@ -298,6 +298,21 @@
 .geoList i,.geoList em{display:block;height:6px;border-radius:9px;background:#edf3f6}
 .geoList em{background:#11a796;transition:width .4s}
 .geoFoot a{color:inherit}
+.geoScroll svg.geoFocus{animation:geoZoom .45s ease-out}
+@keyframes geoZoom{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+.geoScroll .focusShape{fill:#1fae9d;stroke:white;stroke-width:2.5;filter:drop-shadow(0 6px 14px #0b5c5640);cursor:zoom-out}
+.geoScroll .focusShape:hover{fill:#17998a}
+.geoScroll .focusName{font-size:1em;fill:#0e283e;stroke-width:.18em}
+.geoScroll .focusCount{font-size:.8em;fill:#08534d;stroke-width:.18em}
+.geoStaff .staffRow{display:grid;grid-template-columns:1.5fr 1fr 48px;gap:10px;align-items:center;padding:11px 12px;border-bottom:1px solid #e7eef3;font:14px 'Segoe UI',sans-serif;color:#19354a;animation:countIn .35s ease-out}
+.geoStaff .staffRow:hover{background:#f4fbfa}
+.geoStaff .staffRow b{display:flex;align-items:center;gap:8px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geoStaff .staffRow b i{flex:none;width:10px;height:10px;border-radius:50%}
+.geoStaff .staffRow small{flex:none;background:#e6ecff;color:#3949ab;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}
+.geoStaff .bar{display:block;height:8px;border-radius:9px;background:#edf3f6;overflow:hidden}
+.geoStaff .bar em{display:block;height:100%;border-radius:9px;transition:width .5s}
+.geoStaff .staffRow strong{text-align:right;font-size:15px}
+.geoStaff p{padding:12px;color:#526c7f}
 .geoPanel.wide .geoBody{grid-template-columns:100%}
 .geoPanel.wide svg{height:80vh;min-width:960px}
 .geoPanel.wide .geoList{display:none}
@@ -4123,6 +4138,18 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince}){
  const click=n=>{if(catalog.has(n))pick(selected(n)&&chosen.length===catalog.get(n).size?[]:[...catalog.get(n)])}
  const fmt=v=>v.toLocaleString('tr-TR')
  const colors=['#b6e8dc','#7dd8c5','#38bcae','#108e88','#076160']
+ // Tek ilçe seçiliyse harita o ilçeye yakınlaşır, sağdaki liste o ilçenin personeline döner.
+ const focusNames=city?layout.filter(t=>selected(t.n)).map(t=>t.n):[],focus=focusNames.length===1?focusNames[0]:''
+ const box=useMemo(()=>{if(!focus||!atlas[city]||!atlas[city][focus])return null
+  const v=(atlas[city][focus][0].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
+  for(let i=0;i+1<v.length;i+=2){x0=Math.min(x0,v[i]);x1=Math.max(x1,v[i]);y0=Math.min(y0,v[i+1]);y1=Math.max(y1,v[i+1])}
+  const w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.12;return {x0,y0,w,h,pad,cx:x0+w/2,cy:y0+h/2,size:Math.max(w,h)}},[city,focus])
+ const palette=['#0f9f94','#4f6bed','#f2994a','#e5484d','#12b76a','#8e5cf7','#e0499b','#0ba5ec','#f79009','#6172f3','#15b79e','#d444f1']
+ const staff=useMemo(()=>{if(!focus)return [];const m=new Map()
+  records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(n!==focus)return
+   ;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].forEach(p=>m.set(p,(m.get(p)||0)+1))})
+  return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[focus,records,city])
+ const staffHigh=Math.max(1,...staff.map(x=>x[1]))
  const panel=useRef(null)
  useEffect(()=>{function changed(){expand(document.fullscreenElement===panel.current)}function esc(e){if(e.key==='Escape')expand(false)}
  document.addEventListener('fullscreenchange',changed);window.addEventListener('keydown',esc)
@@ -4136,12 +4163,16 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince}){
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
  {!city?<p>{cities.length?'Raporda birden çok il var. Haritasını görmek istediğiniz ili seçin.':'İl bilgisi bulunamadı. Harita için il seçin.'}</p>:
- <React.Fragment><div className="geoBody"><div className="geoScroll"><svg viewBox="-50 -20 780 505" aria-label={city+' ilçe haritası'}>
+ <React.Fragment><div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={focus+' ilçe haritası'}>
+ <path d={atlas[city][focus][0]} className="focusShape" vectorEffect="non-scaling-stroke" role="button" aria-label={focus} onClick={()=>click(focus)}><title>{focus+' ('+fmt(counts.get(focus)||0)+') · tüm ilçelere dönmek için tıklayın'}</title></path>
+ <g transform={'translate('+box.cx+' '+box.cy+')'} style={{fontSize:box.size/14+'px'}} onClick={()=>click(focus)}><text textAnchor="middle" y="-0.2em" className="focusName">{focus}</text><text textAnchor="middle" y="1.1em" key={counts.get(focus)} className="districtNumber focusCount">{fmt(counts.get(focus)||0)} işlem</text></g>
+ </svg>:<svg viewBox="-50 -20 780 505" aria-label={city+' ilçe haritası'}>
  {layout.map(({n})=>{let v=counts.get(n);return <path d={atlas[city][n][0]} key={n} className={selected(n)?'active':''} fill={v?colors[Math.ceil(v*5/high)-1]:'#dce6ed'} tabIndex={catalog.has(n)?0:-1} role="button" aria-label={n+' ('+v+')'} onClick={()=>click(n)} onKeyDown={e=>{if(e.key==='Enter')click(n)}}><title>{n+' ('+fmt(v)+')'}</title></path>})}
  {layout.map(({n,a,b,x,y})=>Math.hypot(x-a,y-b)>13&&<line key={n} x1={x} y1={y} x2={a} y2={b}/>)}
  {layout.map(({n,a,b,label})=><g key={n} onClick={()=>click(n)} transform={'translate('+a+' '+b+')'}><text textAnchor="middle" y="-2">{label}</text><text textAnchor="middle" y="15" key={counts.get(n)} className="districtNumber">({fmt(counts.get(n))})</text></g>)}
- </svg></div>
- <div className="geoList"><div>İlçe <span>İşlem sayısı</span></div>{[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).map(([n,v])=><button key={n} disabled={!catalog.has(n)} className={selected(n)?'active':''} onClick={()=>click(n)}><b>{n}</b><i><em style={{width:(v*100/high)+'%'}}/></i><strong>{fmt(v)}</strong></button>)}{unknown>0&&<div>İlçesi eşleşmeyen <span>{fmt(unknown)}</span></div>}</div>
+ </svg>}</div>
+ {focus?<div className="geoList geoStaff"><div>{focus} · Personel <span>İşlem sayısı</span></div>{staff.map(([n,v],i)=>{const c=palette[i%palette.length],eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n));return <div className="staffRow" key={n}><b><i style={{background:c}}/>{n}{eng&&<small>Müh.</small>}</b><span className="bar"><em style={{width:(v*100/staffHigh)+'%',background:c}}/></span><strong style={{color:c}}>{fmt(v)}</strong></div>})}{!staff.length&&<p>Bu ilçede personel bilgisi olan kayıt yok.</p>}</div>:
+ <div className="geoList"><div>İlçe <span>İşlem sayısı</span></div>{[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).map(([n,v])=><button key={n} disabled={!catalog.has(n)} className={selected(n)?'active':''} onClick={()=>click(n)}><b>{n}</b><i><em style={{width:(v*100/high)+'%'}}/></i><strong>{fmt(v)}</strong></button>)}{unknown>0&&<div>İlçesi eşleşmeyen <span>{fmt(unknown)}</span></div>}</div>}
  </div></React.Fragment>}
  </section>
 }
