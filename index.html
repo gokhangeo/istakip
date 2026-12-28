@@ -4215,6 +4215,7 @@ function opGroup(islem){
                 if (lower.includes('mahkeme') || lower.includes('bilirkişi')) return 'Mahkeme / Bilirkişi';
                 return 'Diğer İşlemler';
             }
+const okDate=x=>{const m=String(x||'').match(/(\d{4})/);return m&&+m[1]<1900?'':x}
 const alertStatus=t=>{const x=String(t||'').toLocaleLowerCase('tr');return x.includes('eksiklik tamamland')||(x.includes('ilgili')&&x.includes('verildi'))}
 function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*\(([^()\n]{1,110})\)/g,m,last=0,out=null
  while((m=re.exec(raw))){let t=raw.slice(last,m.index).replace(/^\s*[-•]+\s*/,'').trim();if(t)out={txt:t,when:m[1],person:m[2]};last=re.lastIndex}
@@ -4244,7 +4245,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    const t0=r.rawTask||{},prov=t0._province||r.il;if(prov&&geoCity(prov)!==city)return
    const n=resolveDistrict(city,t0._district||r.ilce,t0['kurum ad']);if(!n)return
    const t=tierOf(d),team=[...new Set(parsePersonnelWithStatus(r.personnelRaw).map(p=>p.name).filter(Boolean))]
-   rows.push({id:i,n,d,t,team,no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):'',durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
+   rows.push({id:i,n,d,t,team,no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
    let v=by.get(n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);by.set(n,v)})
   rows.sort((a,b)=>b.d-a.d);return {by,rows}},[gmode,warnings,city])
  // Çoktan seçmeli personel: harita, sayılar, işlem grafiği, liste ve PDF seçilen kişilere göre güncellenir.
@@ -4287,9 +4288,14 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
   else if(city)recs.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;items.push([key(r['işlem']),0,0])})
   return groupIslem(items)},[gData,recs,focusKey,city,islemGroupMode])
  const waitOf=useMemo(()=>{const m=new Map();(warnings||[]).forEach(w=>{if(typeof w.beklemeSuresi!=='number'||!w.rawTask)return;m.set(w.rawTask,w.beklemeSuresi);const b=w.rawTask['başvuru no'];if(b)m.set('b'+b,w.beklemeSuresi)});return m},[warnings])
- const dRows=useMemo(()=>{if(gData||!city)return [];const out=[];recs.forEach((r,i)=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return
-  const fkn=r['fen kayıt no'];if(sortField!=='fen_kayit_alinmayan'&&(fkn==null||fkn===''||fkn===0||fkn==='0'))return
-  const raw=String(r['başvuru açıklama']||'').trim(),wd=waitOf.has(r)?waitOf.get(r):waitOf.has('b'+r['başvuru no'])?waitOf.get('b'+r['başvuru no']):null;out.push({id:'d'+i,n,d:wd,t:wd==null?null:tierOf(wd),team:[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))],no:String(r['fen kayıt no']||'—'),bno:String(r['başvuru no']||''),islem:r['işlem']||'',fk:r['fen kayıt tarihi']?formatToTR(formatDate(r['fen kayıt tarihi'])):'',durum:r['başvuru durumu']||'',note:lastNote(raw),raw})});return out},[gData,recs,focusKey,city,waitOf,sortField])
+ // Yoğunlukta iş listesi Uyarı tablosundaki satırlardan gelir (sıralama türü ve süre süzgeciyle aynı).
+ const dRows=useMemo(()=>{if(gData||!city)return [];const out=[]
+  ;(warnings||[]).forEach((r,i)=>{const t0=r.rawTask||{},prov=t0._province||r.il;if(prov&&geoCity(prov)!==city)return
+   const n=resolveDistrict(city,t0._district||r.ilce,t0['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return
+   const team=[...new Set(parsePersonnelWithStatus(r.personnelRaw).map(p=>p.name).filter(Boolean))];if(filtering&&!inPicked(team))return
+   const d=typeof r.beklemeSuresi==='number'?r.beklemeSuresi:null
+   out.push({id:'d'+i,n,d,t:d==null?null:tierOf(d),team,no:String(r.fenKayitNo&&r.fenKayitNo!=='Yok'?r.fenKayitNo:'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})})
+  return out},[gData,warnings,focusKey,city,pickedKey])
  const pCounts=useMemo(()=>{if(!city)return [];if(gBase)return gStaff.map(([n,v])=>[n,v.c]);const m=new Map();records.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].filter(typeOk).forEach(p=>m.set(p,(m.get(p)||0)+1))});return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[gBase,gStaff,records,focusKey,city,pft])
  const ik=j=>(islemGroupMode==='grouped'?opGroup(j.islem):j.islem)||'Belirtilmemiş'
  const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(ik(j)):ik(j)===islemF)
@@ -4298,6 +4304,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  const jobs=(gData?scopeJobs:dRows).filter(islemMatch).slice().sort((a,b)=>{const f=sortVal[srt[0]],x=f(a),y=f(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'tr'))*srt[1]})
  const sortTh=(k,label)=><th key={k} className="gSort" onClick={()=>setSrt(srt[0]===k?[k,-srt[1]]:[k,k==='d'||k==='fk'||k==='no'?-1:1])}>{label}<i>{srt[0]===k?(srt[1]<0?' ▼':' ▲'):' ↕'}</i></th>
  const staffOptions=useMemo(()=>{if(gBase)return gStaff.map(([n])=>n);const m=new Set();records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(focusNames.length&&!focusNames.includes(n))return;parsePersonnelWithStatus(r['görevli personel']).forEach(p=>p.name&&typeOk(p.name)&&m.add(p.name))});return [...m].sort((a,b)=>a.localeCompare(b,'tr'))},[gBase,gStaff,records,focusKey,city,pft])
+ const topic=specialModes.includes(sortField)?getWarningFilterLabel(sortField,threshold)+(gData?' · '+gmode+'+ gün':''):gData?gmode+'+ gün bekleyen işler':'Tüm bekleyen işler'
  const islemTxt=islemF||(islemSel.length===1?islemSel[0]:islemSel.length?islemSel.length+' işlem':'')
  const islemRaw=islemF?[...new Set(jobs.map(j=>String(j.islem||'').trim()))]:null,mfKey=JSON.stringify([picked,islemRaw])
  useEffect(()=>{if(onMapFilter)onMapFilter({picked:picked.filter(typeOk),islem:islemRaw})},[mfKey])
@@ -4314,11 +4321,11 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  return ()=>{document.removeEventListener('fullscreenchange',changed);window.removeEventListener('keydown',esc)}},[])
  async function toggle(){if(expanded){if(document.fullscreenElement===panel.current)await document.exitFullscreen();expand(false)}else{try{await panel.current.requestFullscreen()}catch(e){}expand(true)}}
  if(!cityKeys.length)return <p>Harita açılamadı. Güncel bir tarayıcı kullanın.</p>;return <section ref={panel} className={'geoPanel'+(expanded?' wide':'')}>
- <div className="geoHead"><div><h3>{city?city+' · ':''}{gData?(focusNames.length?(focusNames.length>2?focusNames.length+' ilçe':focus)+' · ':'')+gmode+'+ gün bekleyen işler':'İlçe yoğunluğu'}</h3><span>{gData?(focusNames.length?focus+' · bekleyen iş':'Bekleyen iş'):title} <strong key={gData?jobs.length+'g':records.length}>{fmt(gData?(focusNames.length?gData.rows.filter(j=>focusNames.includes(j.n)).length:gData.rows.length):records.length)}</strong></span></div>
+ <div className="geoHead"><div><h3>{city?city+' · ':''}{gData?(focusNames.length?(focusNames.length>2?focusNames.length+' ilçe':focus)+' · ':'')+topic:specialModes.includes(sortField)?getWarningFilterLabel(sortField,threshold):'İlçe yoğunluğu'}</h3><span>{gData?(focusNames.length?focus+' · bekleyen iş':'Bekleyen iş'):title} <strong key={gData?jobs.length+'g':records.length}>{fmt(gData?(focusNames.length?gData.rows.filter(j=>focusNames.includes(j.n)).length:gData.rows.length):records.length)}</strong></span></div>
  <div>{scope.length!==1&&<select aria-label="Harita ili" value={city} onChange={e=>{pick([]);if(cities.length)pickProvince([e.target.value]);else set(e.target.value)}}><option disabled value="">İl seçin</option>{(scope.length?scope:cityKeys).map(c=><option key={c}>{c}</option>)}</select>}
  {city&&<button onClick={()=>pick([])} disabled={!chosen.length}>Tüm ilçeler</button>}
  {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,recs,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff).filter(([n])=>!hid(n)),palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff.filter(([n])=>!hid(n))),total:gData.rows.length})}>JPEG indir ↓</button>}
- {city&&(gData||dRows.length>0)&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(!m)return;const src=(gData?gData.rows:dRows.map(j=>({...j,d:j.d==null?0:j.d,t:j.t==null?0:j.t,dn:j.d==null}))).filter(islemMatch);delayReport(city,gmode,{by:new Map(),rows:src},focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff),palette,shades},new Map(gStaff),m,picked,islemTxt)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option><option value="secili" disabled={!picked.length}>Seçili personel ({picked.length})</option></select>}
+ {city&&(gData||dRows.length>0)&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(!m)return;const src=(gData?gData.rows:dRows.map(j=>({...j,d:j.d==null?0:j.d,t:j.t==null?0:j.t,dn:j.d==null}))).filter(islemMatch);delayReport(city,gmode,{by:new Map(),rows:src},focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff),palette,shades},new Map(gStaff),m,picked,islemTxt,topic)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option><option value="secili" disabled={!picked.length}>Seçili personel ({picked.length})</option></select>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
  {city&&<div className="gChips">{canDelay&&[[0,'Yoğunluk'],[5,'5+ gün'],[15,'15+ gün'],[30,'30+ gün'],...([0,5,15,30].includes(gmode)?[]:[[gmode,gmode+'+ gün']])].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}<button className="gPick" onClick={()=>setPickOpen(true)}>{picked.length?picked.length+' personel seçili':'Personel seç'}</button>{picked.length>0&&<button onClick={()=>setPicked([])}>Seçimi temizle ×</button>}{gData&&<span className="gLegend">{tierNames.map((n,i)=><span key={n}><i style={{background:tierColors[i]}}/>{n}</span>)}</span>}</div>}
@@ -4336,7 +4343,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  </div>
  {city&&islemStats.length>0&&<div className="gIslem"><div className="gJobsHead"><b>{focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):city} · işlem türlerine göre {gData?'bekleyen işler':'işlem sayıları'}</b><span>{islemStats.length} grup · çubuğa tıklayınca liste süzülür{islemF&&<button onClick={()=>setIslemF('')}>İşlem süzgecini kaldır ×</button>}</span></div>
  <div className="gIslemGrid">{islemStats.map(([k,v],i)=>{const mx=Math.max(...islemStats.map(x=>x[1].c));return <button key={k} className={islemF===k?'active':''} onClick={()=>setIslemF(islemF===k?'':k)} title={v.members?v.members.map(x=>x).join('\n'):k}><span className="gIslemName"><i>{v.members?'+':i+1}</i>{k}{v.members&&<small className="gIslemSub">{v.members.length} tür, her biri 3 veya daha az</small>}</span><span className="gIslemBar">{gData?v.t.map((q,ti)=>q>0&&<em key={ti} style={{width:(q*100/mx)+'%',background:tierColors[ti]}}>{q*100/mx>9?q:''}</em>):<em style={{width:(v.c*100/mx)+'%',background:palette[i%palette.length],color:'white'}}>{v.c*100/mx>9?v.c:''}</em>}</span><strong>{fmt(v.c)}{gData&&<small>{v.old} g</small>}</strong></button>})}</div></div>}
- {city&&<div className="gJobs"><div className="gJobsHead"><b>{focusNames.length?focus:city}{islemTxt?' · '+islemTxt:''} · {gData?gmode+'+ gün bekleyen işler':'işler'}{picked.length?' · '+(picked.length>2?picked.length+' personel':picked.join(', ')):''}</b><span>{fmt(jobs.length)} iş{picked.length>0&&<button onClick={()=>setPicked([])}>Personel seçimini kaldır ×</button>}</span></div>
+ {city&&<div className="gJobs"><div className="gJobsHead"><b>{focusNames.length?focus:city}{islemTxt?' · '+islemTxt:''} · {topic}{picked.length?' · '+(picked.length>2?picked.length+' personel':picked.join(', ')):''}</b><span>{fmt(jobs.length)} iş{picked.length>0&&<button onClick={()=>setPicked([])}>Personel seçimini kaldır ×</button>}</span></div>
  <div className="gScroll"><table><thead><tr>{sortTh('no','Fen Kayıt / Başvuru')}{sortTh('n','İlçe')}{sortTh('team','Personel')}{sortTh('islem','İşlem')}{sortTh('fk','Fen kayıt')}{sortTh('note','Son durum')}{sortTh('d','Gün')}</tr></thead><tbody>
  {jobs.slice(0,lim).map(j=><React.Fragment key={j.id}><tr onClick={()=>setOpen(openJob===j.id?null:j.id)} className={openJob===j.id?'open':''}><td style={{borderLeft:'6px solid '+(j.t==null?'#0f9f94':tierColors[j.t])}}><b>{j.no}</b>{j.bno&&<small>{j.bno}</small>}</td><td>{j.n}</td><td>{j.team.length?j.team.map((p,i)=><React.Fragment key={p}>{i?', ':''}<span style={window.megsisIsEngineer&&window.megsisIsEngineer(p)?{color:'#1d4ed8',fontWeight:600}:null}>{p}</span></React.Fragment>):'—'}</td><td>{j.islem}</td><td>{j.fk||'—'}</td><td className="gNote">{alertStatus(j.durum)&&<span className="gAlert">{j.durum}</span>}{j.note?j.note.txt.slice(0,90)+(j.note.txt.length>90?'…':''):j.durum}{j.note&&j.note.when&&<small>{j.note.when} · {j.note.person}</small>}</td><td>{j.t!=null?<span className="gDay" style={{background:tierColors[j.t]+'33',color:j.t===2?'#9b1c1c':'#8a4b10'}}>{j.d} g</span>:'—'}</td></tr>
  {openJob===j.id&&<tr className="gDetail"><td colSpan="7"><b>Başvuru durumu:</b> {j.durum||'—'}<br/>{j.raw||'Açıklama yok'}</td></tr>}</React.Fragment>)}
@@ -4366,7 +4373,7 @@ function drawDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,s
  g.fillText(s,x,y,max)
  }
  rect(0,0,width,height,'#fff');rect(0,0,width,110,'#102940');rect(34,25,5,60,'#31dcc1')
- txt(city+(focus?'  ·  '+(focus.names.length>3?focus.names.length+' ilçe':focus.names.join(', ')):'')+'  ·  '+(gx?(gx.thr>0?gx.thr+'+ gün bekleyen işler':'işler'):'İlçe yoğunluğu'),60,53,32,'white','left',1100);txt('MEGSİS   /   '+new Date().toLocaleDateString('tr-TR')+(gx&&gx.islem?'   /   İşlem: '+gx.islem:''),60,84,17,'#b1cdd9','left',1000)
+ txt(city+(focus?'  ·  '+(focus.names.length>3?focus.names.length+' ilçe':focus.names.join(', ')):'')+'  ·  '+(gx?(gx.topic||(gx.thr>0?gx.thr+'+ gün bekleyen işler':'işler')):'İlçe yoğunluğu'),60,53,32,'white','left',1100);txt('MEGSİS   /   '+new Date().toLocaleDateString('tr-TR')+(gx&&gx.islem?'   /   İşlem: '+gx.islem:''),60,84,17,'#b1cdd9','left',1000)
  txt(gx?'Bekleyen iş':title,width-40,43,19,'#b1cdd9','right');txt(fmt(gx?(focus?focus.names.reduce((a,n)=>a+(counts.get(n)||0),0):gx.total):records.length),width-40,85,36,gx?'#ffb29a':'#74ecd5','right')
  if(focus){const B=focus.box,W=1060,H=height-170,sc=Math.min(W/(B.w+B.pad*2),H/(B.h+B.pad*2)),ox=60+(W-(B.w+B.pad*2)*sc)/2,oy=140+(H-(B.h+B.pad*2)*sc)/2
   g.save();g.translate(ox,oy);g.scale(sc,sc);g.translate(-(B.x0-B.pad),-(B.y0-B.pad))
@@ -4398,8 +4405,8 @@ function miniMap(city,ns,color,label){ns=[].concat(ns);const c=document.createEl
  const sc=360/Math.max(x1-x0,y1-y0,1);g.save();g.translate(200-(x0+x1)/2*sc,200-(y0+y1)/2*sc);g.scale(sc,sc);const p=new Path2D(d);g.fillStyle=color;g.fill(p);g.strokeStyle='white';g.lineWidth=2/sc;g.stroke(p);g.restore()
  g.font='bold 44px "Segoe UI",Arial,sans-serif';g.textAlign='center';g.lineJoin='round';g.lineWidth=9;g.strokeStyle='rgba(16,41,64,.85)';const n=label||ns.join('-');g.font='bold '+(n.length>14?30:44)+'px "Segoe UI",Arial,sans-serif';g.strokeText(n,200,214,380);g.fillStyle='white';g.fillText(n,200,214,380)
  return c.toDataURL('image/png')}
-function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,focusObj,staffMap,mode,pickedList,islemLabel){
- const tl=thr>0?thr+'+ gün bekleyen işler':'işler'
+function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,focusObj,staffMap,mode,pickedList,islemLabel,topic){
+ const tl=topic||(thr>0?thr+'+ gün bekleyen işler':'işler')
  try{
  const doc=new window.jspdf.jsPDF('l','mm','a4')
  doc.addFileToVFS('Liberation.ttf',window.reportFont);doc.addFont('Liberation.ttf','Liberation','normal');doc.setFont('Liberation','normal')
@@ -4421,7 +4428,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
  function header(title,sub,total){if(islemLabel)sub='İşlem: '+islemLabel+'   ·   '+sub;doc.setFillColor(16,41,64);doc.rect(0,0,W,20,'F');doc.setFillColor(49,220,193);doc.rect(8,4,1.2,12,'F');doc.setTextColor(255,255,255);doc.setFontSize(15);doc.text(title,12,10.5,{maxWidth:240});doc.setFontSize(8.5);doc.setTextColor(177,205,217);doc.text(sub,12,16);doc.text('Bekleyen iş',W-8,8,{align:'right'});doc.setFontSize(16);doc.setTextColor(255,178,154);doc.text(String(total),W-8,16,{align:'right'})}
  const base={styles:{font:'Liberation',fontStyle:'normal',fontSize:7.6,cellPadding:1.7,overflow:'linebreak',lineColor:[226,233,238],lineWidth:.15},headStyles:{fontStyle:'normal',textColor:[255,255,255]}}
  // 1. sayfa: uygulamadaki harita görünümü
- const cv=drawDistrict(city,'',[],layout,counts,0,colors,high,fmt,()=>false,focusObj,{thr,by:gData.by,staff:staffMap,total:gData.rows.length,islem:islemLabel})
+ const cv=drawDistrict(city,'',[],layout,counts,0,colors,high,fmt,()=>false,focusObj,{thr,by:gData.by,staff:staffMap,total:gData.rows.length,islem:islemLabel,topic})
  const ratio=cv.height/cv.width;let w=W-16,h=w*ratio;if(h>H-22){h=H-22;w=h/ratio}
  doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',(W-w)/2,8,w,h)
  // 2. sayfa: işlem türlerine göre bekleyen işler (seçili ilçeler veya tüm il)
@@ -4485,7 +4492,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
   kpis(v,st.length,8,24);staffTable(st,45)
   jobTable(st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+[...s.ilce].join(', ')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items]),title,v.c,doc.lastAutoTable.finalY+6)
  }
- const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('Liberation','normal');doc.setFontSize(7.5);doc.setTextColor(107,129,147);doc.text('MEGSİS   •   '+place+'   •   '+modeName+' bekleyen işler raporu   •   '+date,8,H-6);doc.text('Sayfa '+i+' / '+total,W-8,H-6,{align:'right'})}
+ const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('Liberation','normal');doc.setFontSize(7.5);doc.setTextColor(107,129,147);doc.text('MEGSİS   •   '+place+'   •   '+modeName+'   •   '+tl+(islemLabel?'   •   '+islemLabel:'')+'   •   '+date,8,H-6,{maxWidth:W-40});doc.text('Sayfa '+i+' / '+total,W-8,H-6,{align:'right'})}
  doc.save(place.replace(/[^\wçğıöşüÇĞİÖŞÜ]+/g,'-')+'-'+modeName.replace(/\s+/g,'-')+'-'+thr+'-gun-'+new Date().toLocaleDateString('sv-SE')+'.pdf')
  }catch(e){console.error(e);alert('PDF oluşturulamadı: '+e.message)}
 }
