@@ -1585,17 +1585,6 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                     const groupedTasks = {};
                     const daysThreshold = sortField === 'plan_ornegi' ? 0 : warningThreshold;
                     relevantData.forEach((task, index) => {
-                        // Plan örneği: Teknik Bilgi ve Belge Örnekleri fen kaydı almadan gelir; süre başvuru tarihinden sayılır.
-                        if (sortField === 'plan_ornegi') {
-                            const fs0 = task['fen kayıt tarihi'], fd0 = fs0 && !/^000/.test(String(fs0)) ? new Date(fs0) : null;
-                            const bd0 = task['başvuru tarihi'] ? new Date(task['başvuru tarihi']) : null;
-                            const ref = fd0 && !isNaN(fd0) && fd0.getFullYear() > 1900 ? fd0 : (bd0 && !isNaN(bd0) ? bd0 : null);
-                            const st0 = String(task['başvuru durumu'] || '').toLocaleLowerCase('tr');
-                            if (st0.includes('eksiklikten iade edildi') || st0.includes('tescile gönderildi')) return;
-                            const fn0 = task['fen kayıt no'], okNo = fn0 != null && fn0 !== 0 && fn0 !== '0' && fn0 !== '';
-                            groupedTasks['p-' + index] = { fenKayitNo: okNo ? fn0 : 'Yok', il: task._province || '', ilce: task['ilçe'] || '', islem: task['işlem'] || '', zemin: task['zemin'] || '', basvuruDurumu: task['başvuru durumu'] || '', beklemeSuresi: ref ? Math.max(0, Math.floor((today - ref) / 86400000)) : 0, personnelRaw: task['görevli personel'] || '', basvuruTarihi: task['başvuru tarihi'] || '', fenKayitTarihi: fd0 && !isNaN(fd0) && fd0.getFullYear() > 1900 ? fs0 : '', basvuruAciklama: task['başvuru açıklama'] || '', rawTask: task };
-                            return;
-                        }
                         const fStr = task['fen kayıt tarihi'];
                         if (fStr && fStr !== '0001-01-01') {
                             const fenKayitDate = new Date(fStr);
@@ -4266,9 +4255,9 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  const pickedKey=picked.join('|')+'#'+pft,inPicked=names=>names.some(p=>typeOk(p)&&(!picked.length||picked.includes(p))),filtering=picked.length>0||pft!=='all'
  const gData=useMemo(()=>{if(!gBase||!filtering)return gBase;const by=new Map(),rows=gBase.rows.filter(j=>inPicked(j.team))
   rows.forEach(j=>{let v=by.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by.set(j.n,v)});return {by,rows}},[gBase,pickedKey])
- // Yoğunluk fen kaydı alınmış işleri sayar; sıralamada 'Fen Kayıt Alınmayan' seçilirse yalnız onları sayar.
+ // Fen kaydı alınmayan başvurular yalnız sıralamada 'Fen Kayıt Alınmayan' seçilince sayılır (harç yatırılmayanlar hariç).
  const hasFen=r=>{const f=r['fen kayıt no'];return f!=null&&f!==''&&f!==0&&f!=='0'}
- const recs0=useMemo(()=>sortField==='fen_kayit_alinmayan'?records.filter(r=>!hasFen(r)):specialModes.includes(sortField)?records:records.filter(hasFen),[records,sortField])
+ const recs0=useMemo(()=>sortField==='fen_kayit_alinmayan'?records.filter(r=>!hasFen(r)):sortField==='harci_yatirilmayan'?records:records.filter(hasFen),[records,sortField])
  const recs=useMemo(()=>filtering?recs0.filter(r=>inPicked(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))):recs0,[recs0,pickedKey])
  useEffect(()=>{if(!waitingMode||!canDelay||!setThreshold)return;const t=threshold>0?threshold:0;if(t!==gmode){setG(t);setIslemF('');setLim(300);setOpen(null)}},[threshold])
  const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n))
