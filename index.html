@@ -4494,7 +4494,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    doc.autoTable({...base,startY:y+7.5,margin:{left:8,right:8,top:24,bottom:14},head:[headJobs],body:items.slice().sort((a,b)=>b.d-a.d).map(j=>jobRow(j,me)),theme:'striped',rowPageBreak:'avoid',alternateRowStyles:{fillColor:[251,252,253]},
     headStyles:{...base.headStyles,fillColor:[232,237,244],textColor:[30,45,64]},columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,i===8?{cellWidth,halign:'center'}:{cellWidth}])),
     didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0){d.cell.styles.valign='top';d.cell.styles.textColor=[90,100,115]}if(d.section==='body'&&d.column.index===7&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fontStyle='normal';d.cell.styles.textColor=[170,62,62]}if(d.section==='body'&&r&&r._d!=null){d.cell.styles.fillColor=false;d.cell.styles.textColor=dark[r._d]}if(d.section==='body'&&d.column.index===1&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
-    didDrawCell:d=>{meCell(d);const r=d.cell.raw;if(d.section==='body'&&d.column.index===1&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}},
+    didDrawCell:d=>{meCell(d);const r=d.cell.raw;if(d.section==='body'&&d.column.index===1&&r&&r._t!=null){}},
     didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==startPage)header(title+' (devam)',modeName+'  ·  '+date,total)}})
    y=doc.lastAutoTable.finalY+5
   })
@@ -4513,7 +4513,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    body:top.map(j=>[{content:j.no,_t:j.t},j.bno||'—',j.n,j.islem||'—',j.team.join('\n')||'—',j.note?j.note.txt.slice(0,90)+(j.note.txt.length>90?'…':''):'—',j.durum||'—',j.dn?'—':{content:j.d+' gün',_d:j.t}]),
    headStyles:{...base.headStyles,fillColor:[232,237,244],textColor:[30,45,64]},columnStyles:{0:{cellWidth:21},1:{cellWidth:21},2:{cellWidth:22},3:{cellWidth:44},4:{cellWidth:40},5:{cellWidth:73},6:{cellWidth:35},7:{cellWidth:23,halign:'center'}},
    didParseCell:d=>{const r=d.cell.raw;if(d.section!=='body')return;if(d.column.index===6&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fontStyle='normal';d.cell.styles.textColor=[170,62,62]}if(r&&r._d!=null){d.cell.styles.fillColor=false;d.cell.styles.textColor=dark[r._d]}if(d.column.index===0&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
-   didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}},
+   didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0&&r&&r._t!=null){}},
    didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==sp)header(title+' (devam)',date,v.c)}})
  }else if(mode==='kisi1'){
   // Personel sayfaları: her personel tek sayfa, en eski işten başlar, kısa not; sığmayanlar sayılır.
@@ -4524,7 +4524,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    doc.autoTable({...base,startY:46,margin:{left:8,right:8,top:24,bottom:14},theme:'striped',head:[headJobs],body:fit.map(j=>jobRow(j,p)),pageBreak:'avoid',
     headStyles:{...base.headStyles,fillColor:[232,237,244],textColor:[30,45,64]},columnStyles:Object.fromEntries(widths.map((cellWidth,k)=>[k,k===8?{cellWidth,halign:'center'}:{cellWidth}])),
     didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0){d.cell.styles.valign='top';d.cell.styles.textColor=[90,100,115]}if(d.section!=='body')return;if(d.column.index===7&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fontStyle='normal';d.cell.styles.textColor=[170,62,62]}if(r&&r._d!=null){d.cell.styles.fillColor=false;d.cell.styles.textColor=dark[r._d]}if(d.column.index===1&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
-    didDrawCell:d=>{meCell(d);const r=d.cell.raw;if(d.section==='body'&&d.column.index===1&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}}})
+    didDrawCell:d=>{meCell(d);const r=d.cell.raw;if(d.section==='body'&&d.column.index===1&&r&&r._t!=null){}}})
    if(list.length>fit.length){doc.setFontSize(8.5);doc.setTextColor(155,28,28);doc.text('+ '+(list.length-fit.length)+' iş daha (en eski '+fit.length+' iş gösterildi)',10,Math.min(doc.lastAutoTable.finalY+6,H-12))}})
  }else if(mode==='birim'){
   unitsOf(names).forEach(u=>{
