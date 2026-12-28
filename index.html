@@ -27,6 +27,42 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <script>
+    // Raporlarda gösterilmeyecek personel (ekrandaki tablolarda görünür): JPEG, Excel ve PDF çıktılarından çıkarılır.
+    (function(){
+      var HIDDEN=['Hüseyin TAŞLIALAN','Özlem AYDINLI'];
+      function fold(s){return String(s==null?'':s).replace(/\([^)]*\)/g,' ').toLocaleLowerCase('tr').replace(/i̇/g,'i').replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ı/g,'i').replace(/ö/g,'o').replace(/ş/g,'s').replace(/ü/g,'u').replace(/[^a-z]+/g,' ').trim()}
+      var keys=HIDDEN.map(fold);
+      function isHidden(n){var f=fold(n);return !!f&&keys.indexOf(f)>=0}
+      function mentions(v){if(typeof v!=='string')return false;var f=' '+fold(v)+' ';return keys.some(function(k){return f.indexOf(' '+k+' ')>=0})}
+      // Hücreyi temizler: yalnız gizli kişi varsa satır düşer, listede ise isim çıkarılır.
+      function scrub(v){
+        if(!mentions(v))return {v:v,drop:false,changed:false};
+        if(isHidden(v))return {v:'',drop:true,changed:true};
+        var sep=v.indexOf('\n')>=0?'\n':', ',parts=v.split(/\n|,\s*|;\s*/),kept=parts.filter(function(p){return !isHidden(p)});
+        if(kept.length===parts.length)return {v:v,drop:false,changed:false};
+        return {v:kept.join(sep),drop:!kept.filter(function(p){return p.trim()}).length,changed:true};
+      }
+      window.megsisHiddenStaff=isHidden;window.megsisScrubCell=scrub;
+      if(window.XLSX&&XLSX.writeFile){var ow=XLSX.writeFile;XLSX.writeFile=function(wb,name,o){try{(wb.SheetNames||[]).forEach(function(sn){var ws=wb.Sheets[sn];if(!ws||!ws['!ref'])return;var aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null}),changed=false,out=[];
+        aoa.forEach(function(row,ri){var drop=false,nr=row.map(function(c){var r=scrub(c);if(r.changed)changed=true;if(r.drop&&ri>0)drop=true;return r.v});if(drop){changed=true;return}out.push(nr)});
+        if(!changed)return;var nws=XLSX.utils.aoa_to_sheet(out);['!cols','!rows'].forEach(function(k){if(ws[k])nws[k]=ws[k]});if(ws['!autofilter'])nws['!autofilter']={ref:nws['!ref']};wb.Sheets[sn]=nws})}catch(e){console.warn(e)}return ow.call(this,wb,name,o)}}
+      var J=window.jspdf&&window.jspdf.jsPDF;
+      if(J&&J.API&&J.API.autoTable){var oa=J.API.autoTable;J.API.autoTable=function(opts){
+        try{if(opts&&Array.isArray(opts.body)){var map=[],body=[],skipBand=false;
+          opts.body.forEach(function(row,i){if(!Array.isArray(row)){body.push(row);map.push(i);return}
+            var band=row.length===1||row.some(function(c){return c&&typeof c==='object'&&(c._band||c.colSpan>1)});
+            var txt=function(c){return c&&typeof c==='object'?String(c.content==null?'':c.content):c};
+            if(band){skipBand=row.some(function(c){var t=txt(c);return mentions(t)&&isHidden(String(t).split(/\s+[·-]\s+|\s{2,}/)[0])});if(skipBand)return;body.push(row);map.push(i);return}
+            if(skipBand)return;
+            var drop=false,nr=row.map(function(c){if(c&&typeof c==='object'){var r=scrub(c.content);if(r.drop)drop=true;if(!r.changed)return c;var o={};for(var k in c)o[k]=c[k];o.content=r.v;return o}var r2=scrub(c);if(r2.drop)drop=true;return r2.v});
+            if(drop)return;body.push(nr);map.push(i)});
+          if(body.length!==opts.body.length||true){var o2={};for(var k in opts)o2[k]=opts[k];o2.body=body;
+            ['didParseCell','willDrawCell','didDrawCell'].forEach(function(h){var f=opts[h];if(typeof f!=='function')return;o2[h]=function(d){if(d&&d.section==='body'&&d.row&&map[d.row.index]!=null){var ix=d.row.index;d.row.index=map[ix];try{return f(d)}finally{d.row.index=ix}}return f(d)}});
+            opts=o2}}}catch(e){console.warn(e)}
+        return oa.call(this,opts)}}
+    })();
+    </script>
 
     <style>
         body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; background: #f8fafc; }
@@ -1125,7 +1161,9 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                 setPersonnelStats({ totals: totalsMap, dynamic: dynamicMap }); setIslemStats(islemMap); setIslemFilterMembers(islemMembersMap); setDistrictStats(districtMap);
             }, [data, sortField, islemGroupMode]);
 
-            const filterPersonnelChartData = (chartData) => {
+            const filterPersonnelChartData = (allData) => {
+                // Raporlarda gösterilmeyen personel grafiklerde (ve JPEG çıktılarında) yer almaz.
+                const chartData = Object.fromEntries(Object.entries(allData || {}).filter(([name]) => !(window.megsisHiddenStaff && window.megsisHiddenStaff(name))));
                 if (personnelFilterType === 'engineer') return Object.fromEntries(Object.entries(chartData).filter(([name]) => isEngineer(name)));
                 if (personnelFilterType === 'other') return Object.fromEntries(Object.entries(chartData).filter(([name]) => !isEngineer(name)));
                 return chartData;
@@ -4166,6 +4204,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    rows.push({id:i,n,d,t,team,no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):'',durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
    let v=by.get(n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);by.set(n,v)})
   rows.sort((a,b)=>b.d-a.d);return {by,rows}},[gmode,warnings,city])
+ const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n))
  function chooseG(t){setG(t);setWho('');setLim(300);setOpen(null);if(t&&waitingMode&&setThreshold&&threshold!==t)setThreshold(t)}
  const counts=new Map(layout.map(t=>[t.n,0]))
  let unknown=0
@@ -4206,8 +4245,8 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  <div className="geoHead"><div><h3>{city?city+' · ':''}{gData?(focusNames.length?(focusNames.length>2?focusNames.length+' ilçe':focus)+' · ':'')+gmode+'+ gün bekleyen işler':'İlçe yoğunluğu'}</h3><span>{gData?(focusNames.length?focus+' · bekleyen iş':'Bekleyen iş'):title} <strong key={gData?jobs.length+'g':records.length}>{fmt(gData?(focusNames.length?gData.rows.filter(j=>focusNames.includes(j.n)).length:gData.rows.length):records.length)}</strong></span></div>
  <div>{scope.length!==1&&<select aria-label="Harita ili" value={city} onChange={e=>{pick([]);if(cities.length)pickProvince([e.target.value]);else set(e.target.value)}}><option disabled value="">İl seçin</option>{(scope.length?scope:cityKeys).map(c=><option key={c}>{c}</option>)}</select>}
  {city&&<button onClick={()=>pick([])} disabled={!chosen.length}>Tüm ilçeler</button>}
- {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:gData?gStaff.map(([n,v])=>[n,v.c]):staff,palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff),total:gData.rows.length})}>JPEG indir ↓</button>}
- {city&&gData&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(m)delayReport(city,gmode,gData,focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:gStaff.map(([n,v])=>[n,v.c]),palette,shades},new Map(gStaff),m)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option></select>}
+ {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff).filter(([n])=>!hid(n)),palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff.filter(([n])=>!hid(n))),total:gData.rows.length})}>JPEG indir ↓</button>}
+ {city&&gData&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(m)delayReport(city,gmode,gData,focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:gStaff.map(([n,v])=>[n,v.c]),palette,shades},new Map(gStaff),m)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option></select>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
  {city&&canDelay&&<div className="gChips">{[[0,'Yoğunluk'],[5,'5+ gün'],[15,'15+ gün'],[30,'30+ gün']].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}{gData&&<span className="gLegend">{tierNames.map((n,i)=><span key={n}><i style={{background:tierColors[i]}}/>{n}</span>)}</span>}</div>}
@@ -4284,11 +4323,18 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
  doc.addFileToVFS('Liberation.ttf',window.reportFont);doc.addFont('Liberation.ttf','Liberation','normal');doc.setFont('Liberation','normal')
  const W=297,H=210,date=new Date().toLocaleDateString('tr-TR'),hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),isEng=n=>!!(window.megsisIsEngineer&&window.megsisIsEngineer(n))
  const light=[[255,244,206],[253,226,200],[250,214,214]],dark=[[138,98,0],[160,72,10],[155,28,28]]
+ // Raporda gösterilmeyen personel çıkarılır; yalnız onlara atanmış işler rapora girmez.
+ const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n)),grp=p=>mode==='muh'?isEng(p):mode==='tek'?!isEng(p):true
+ const rows0=gData.rows.map(j=>{const team=j.team.filter(p=>!hid(p));return team.length===j.team.length?j:{...j,team,note:j.note&&hid(j.note.person)?{...j.note,person:''}:j.note,_cut:!team.length}}).filter(j=>!j._cut)
+ const by2=new Map();rows0.forEach(j=>{let v=by2.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by2.set(j.n,v)})
+ gData={by:by2,rows:rows0};counts=new Map([...counts.keys()].map(n=>[n,(by2.get(n)||{c:0}).c]));high=Math.max(1,...counts.values())
+ const sm=new Map();rows0.forEach(j=>{if(focusNames.length&&!focusNames.includes(j.n))return;j.team.filter(grp).forEach(p=>{let v=sm.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);sm.set(p,v)})})
+ staffMap=new Map([...sm].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old));if(focusObj)focusObj={...focusObj,staff:[...staffMap].map(([n,v])=>[n,v.c])}
  const scopeNames=focusNames.length?focusNames:[...gData.by.keys()]
  const names=scopeNames.filter(n=>gData.by.get(n)).sort((a,b)=>gData.by.get(b).c-gData.by.get(a).c)
  if(!names.length)return alert('Bu seçimde bekleyen iş yok.')
  const place=city+(focusNames.length?' · '+(focusNames.length>3?focusNames.length+' ilçe':focusNames.join(', ')):'')
- const modeName={birim:'Birim bazlı',muh:'Mühendis bazlı',tek:'Tekniker bazlı'}[mode]||'Birim bazlı'
+ const modeName={birim:'Birim bazlı',muh:'Mühendis bazlı',tek:'Tekniker bazlı',tum:'Tüm personel'}[mode]||'Birim bazlı'
  const scopeJobs=gData.rows.filter(j=>names.includes(j.n))
  function header(title,sub,total){doc.setFillColor(16,41,64);doc.rect(0,0,W,20,'F');doc.setFillColor(49,220,193);doc.rect(8,4,1.2,12,'F');doc.setTextColor(255,255,255);doc.setFontSize(15);doc.text(title,12,10.5,{maxWidth:240});doc.setFontSize(8.5);doc.setTextColor(177,205,217);doc.text(sub,12,16);doc.text('Bekleyen iş',W-8,8,{align:'right'});doc.setFontSize(16);doc.setTextColor(255,178,154);doc.text(String(total),W-8,16,{align:'right'})}
  const base={styles:{font:'Liberation',fontStyle:'normal',fontSize:7.6,cellPadding:1.7,overflow:'linebreak',lineColor:[226,233,238],lineWidth:.15},headStyles:{fontStyle:'normal',textColor:[255,255,255]}}
@@ -4333,12 +4379,12 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    jobTable(groups,title,v.c,Math.max(doc.lastAutoTable.finalY+5,70))
   })
  }else{
-  const want=mode==='muh',st=statsOf(scopeJobs).filter(([p])=>isEng(p)===want)
-  if(!st.length){alert(want?'Bu seçimde mühendise atanmış bekleyen iş yok. Mühendis listesinin yüklü olduğundan emin olun.':'Bu seçimde teknikere atanmış bekleyen iş yok.');return}
+  const st=statsOf(scopeJobs).filter(([p])=>grp(p))
+  if(!st.length){alert(mode==='muh'?'Bu seçimde mühendise atanmış bekleyen iş yok. Mühendis listesinin yüklü olduğundan emin olun.':mode==='tek'?'Bu seçimde teknikere atanmış bekleyen iş yok.':'Bu seçimde personele atanmış bekleyen iş yok.');return}
   const js=[...new Set(st.flatMap(([,s])=>s.items))],v=sumOf(js),title=place+' · '+modeName+' · '+thr+'+ gün bekleyen işler'
   doc.addPage();header(title,modeName+'  ·  '+st.length+' kişi  ·  '+date,v.c)
   kpis(v,st.length,8,24);staffTable(st,45)
-  jobTable(st.map(([p,s])=>[p+(want?' (Müh.)':'')+'   ·   '+[...s.ilce].join(', ')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',want?[29,78,216]:[11,107,101],s.items]),title,v.c,doc.lastAutoTable.finalY+6)
+  jobTable(st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+[...s.ilce].join(', ')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items]),title,v.c,doc.lastAutoTable.finalY+6)
  }
  const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('Liberation','normal');doc.setFontSize(7.5);doc.setTextColor(107,129,147);doc.text('MEGSİS   •   '+place+'   •   '+modeName+' bekleyen işler raporu   •   '+date,8,H-6);doc.text('Sayfa '+i+' / '+total,W-8,H-6,{align:'right'})}
  doc.save(place.replace(/[^\wçğıöşüÇĞİÖŞÜ]+/g,'-')+'-'+modeName.replace(/\s+/g,'-')+'-'+thr+'-gun-'+new Date().toLocaleDateString('sv-SE')+'.pdf')
