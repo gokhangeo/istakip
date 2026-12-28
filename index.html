@@ -4409,15 +4409,22 @@ function useBridge(busy,say,allow){
   if(!out.length)throw Error('Uygun model bulunamadı. Hesap iznini veya yüklü modelleri kontrol edin.')
   return out
  }
- async function connect(){
-  load(true);setModels([]);selectModel('');allow(false)
+ // Model listesi bu bilgisayarda saklanır: pencere açılınca beklemeden gelir, arka planda yenilenir.
+ function cached(){try{return JSON.parse(localStorage.getItem('megsis.models.'+provider)||'null')}catch(e){return null}}
+ function pickModel(m,prefer){return (m.find(x=>x.id===prefer)||m.find(x=>x.id==='gemini-3.1-flash-lite')||m.find(x=>/flash/.test(x.id))||m[0]).id}
+ function chooseModel(id){selectModel(id);try{let c=cached();if(c){c.selected=id;localStorage.setItem('megsis.models.'+provider,JSON.stringify(c))}}catch(e){}}
+ async function connect(silent){
+  const c=cached()
+  if(silent&&c&&c.list&&c.list.length){setModels(c.list);selectModel(pickModel(c.list,c.selected))}
+  else{load(true);setModels([]);selectModel('');allow(false)}
   try{
-   let m=await listModels()
-   setModels(m);selectModel((m.find(x=>x.id==='gemini-3.1-flash-lite')||m.find(x=>/flash/.test(x.id))||m[0]).id)
-   say('Bağlantı hazır. Modeli ve aktarım iznini kontrol edin.')
-  }catch(e){say(e.message)}finally{load(false)}
+   let m=await listModels(),keep=c&&c.selected
+   setModels(m);const id=pickModel(m,keep);selectModel(id)
+   try{localStorage.setItem('megsis.models.'+provider,JSON.stringify({list:m,selected:id,at:Date.now()}))}catch(e){}
+   if(!silent||!c)say('Bağlantı hazır. Modeli ve aktarım iznini kontrol edin.')
+  }catch(e){if(!(silent&&c))say(e.message)}finally{load(false)}
  }
- useEffect(()=>{store.set('provider',provider,true);setModels([]);selectModel('');if(connected)connect()},[provider])
+ useEffect(()=>{store.set('provider',provider,true);setModels([]);selectModel('');if(connected)connect(true)},[provider])
  async function login(){
   load(true);say('Google penceresinde hesabınızı seçip izin verin.')
   try{
@@ -4484,9 +4491,9 @@ function useBridge(busy,say,allow){
  {api&&!keys[provider]&&<React.Fragment><small>API kullanımı ücretli olabilir. <a target="_blank" rel="noopener noreferrer" href={keyLinks[provider]}>Anahtar al</a></small><input type="password" ref={secret} autoComplete="off" disabled={lock} placeholder="API anahtarı" onKeyDown={e=>{if(e.key==='Enter')saveKey()}}/><label><input type="checkbox" checked={keep} onChange={e=>remember(e.target.checked)}/> Bu bilgisayarda hatırla</label><button disabled={lock} onClick={saveKey}>Bağlan ve modelleri getir</button></React.Fragment>}
  {api&&keys[provider]&&<small>Anahtar kayıtlı (…{keys[provider].slice(-4)}).</small>}
  {provider==='local'&&<React.Fragment><small>Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.</small>{!models.length&&<button disabled={lock} onClick={connect}>Bağlan ve modelleri getir</button>}</React.Fragment>}
- {connected&&<button disabled={lock} onClick={connect}>Modelleri yenile</button>}
+ {connected&&<button disabled={lock} onClick={()=>connect(false)}>Modelleri yenile</button>}
  {connected&&provider!=='local'&&<button disabled={lock} onClick={logout}>{provider==='google'||provider==='chatgpt'?'Çıkış yap':'Anahtarı sil'}</button>}
- {models.length>0&&<select disabled={lock} aria-label="Model" value={model} onChange={e=>{allow(false);selectModel(e.target.value)}}>{models.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select>}
+ {models.length>0&&<select disabled={lock} aria-label="Model" value={model} onChange={e=>{allow(false);chooseModel(e.target.value)}}>{models.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select>}
  </div>
  return {panel,provider,model,name,askModel}
 }
@@ -4520,8 +4527,9 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  const rows=base.map(x=>({...x,ai:answers[x.id]}))
  const list=rows.filter(x=>(!staff||x.team.includes(staff))&&(!onlyFallback||x.warn)&&(!district||x.district===district)&&(!flag||x.flag===flag)&&(!cat||String(x.cat)===cat)&&(!query||rn([x.no,x.agent,...x.team,x.raw,x.r['işlem'],x.ai].join(' ')).includes(rn(query))))
  const scope=[summary,staff,onlyFallback?'İade sebebine bak':'',district,flag,cat&&codes[cat],query&&'Arama '+query,list.length+' kayıt'].filter(Boolean).join(' · ')
- const targets=list.filter(x=>!x.warn&&!x.ai&&x.notes.slice(0,5).some(n=>n.tokens.length))
- const source=x=>x.notes.slice(0,5).map((n,i)=>({not:i+1,ayniGun:n.same,ayniPersonel:n.owner,acikSebep:n.direct,ipuclari:n.tokens})).filter(x=>x.ipuclari.length)
+ const pool=x=>{let a=x.notes.slice(0,6);if(a.length<6)for(let n of (x.allNotes||[]).slice().reverse()){if(a.length>=6)break;if(!a.some(t=>t.txt===n.txt))a.push(n)}return a}
+ const targets=list.filter(x=>!x.ai&&pool(x).length)
+ const source=x=>pool(x).map((n,i)=>({not:i+1,tarih:n.when||'',yazan:n.person||'',iadeGunu:!!(x.date&&n.when===x.date),iadeEden:!!(x.agent&&n.person&&rn(n.person)===rn(x.agent)),metin:n.txt.slice(0,350)}))
  const digest={adet:list.length,ilceler:groupCounts(list,x=>x.district).filter(v=>cityKeys.some(c=>lookup.get(c).has(geoNorm(v[0])))),durum:groupCounts(list,x=>x.flag),konu:groupCounts(list,x=>codes[x.cat]),ay:groupCounts(list,x=>/^\d{4}-\d{2}/.test(x.date)?x.date.slice(0,7):'Bilinmiyor'),oneri:groupCounts(list,x=>x.ai?x.ai.split(' · ')[0]:'Yok'),ilceKonu:groupCounts(list,x=>x.district+' / '+codes[x.cat]).filter(v=>cityKeys.some(c=>lookup.get(c).has(geoNorm(v[0].split(' / ')[0]))))}
  const error=e=>say(e.name==='AbortError'?'İstek durduruldu.':e.message==='Failed to fetch'?'Bağlantı kurulamadı. İnternet erişimini kontrol edin.':e instanceof SyntaxError?'Model yanıtı okunamadı. Tekrar deneyin.':e.message)
  async function job(action){let ctr=new AbortController();controller.current=ctr;run(true);say('');try{await action(ctr.signal)}catch(e){error(e)}finally{run(false)}}
@@ -4529,13 +4537,14 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  const done={...answers};for(let i=0;i<targets.length;i+=20){
  const block=targets.slice(i,i+20)
  say('İnceleniyor · '+(i+1)+'–'+(i+block.length)+' / '+targets.length)
- let payload=block.map((x,k)=>({id:k,notlar:source(x)}))
- let ans=await askModel('İade notlarındaki standart ipuçlarından en olası gerekçe konusunu seç. Aynı gün, aynı personel ve açık sebebi öncele. Sadece iade, tamamlama veya bildirim gerekçe değildir. Belirsizse kategori 0. Kategoriler '+JSON.stringify(codes.map((c,i)=>[i,c]))+'. Her id için tek JSON nesnesi içeren dizi döndür. Örnek [{"id":0,"not":1,"kategori":0}]. Sadece mevcut not numarası seç. '+JSON.stringify(payload),true,signal)
+ let payload=block.map((x,k)=>({id:k,islem:x.r['işlem']||'',iadeTarihi:x.date||'',iadeEden:x.agent||'',notlar:source(x)}))
+ let ans=await askModel('Sen deneyimli bir kadastro müdürlüğü uzmanısın. Her başvuru MEGSİS\'te eksiklikten iade edilmiş. Notları dikkatle oku ve başvurunun GERÇEK iade gerekçesini bul: genellikle iade gününde, iade eden kişinin yazdığı notta veya eksik/hatalı belge, gelmeyen yazı, düzeltme istenen husus belirtilen notta olur. Sadece "iade edildi", "tamamlandı", görevlendirme gibi işlem kayıtları gerekçe değildir. Kategori seç ve gerekçeyi notlardaki bilgiye dayanarak en çok 14 kelimelik açık bir Türkçe cümleyle yaz (ör. "Vergi ilişik kesme yazısı gelmediği için iade edildi"). Gerekçe notlarda gerçekten yoksa kategori 0 ve gerekçe "Notlarda iade gerekçesi yazmıyor". Kategoriler '+JSON.stringify(codes.map((c,i)=>[i,c]))+'. Her id için bir nesne içeren JSON dizisi döndür: [{"id":0,"not":1,"kategori":3,"gerekce":"..."}]. not, gerekçenin dayandığı not numarasıdır. Veri '+JSON.stringify(payload),true,signal)
  if(!Array.isArray(ans))throw Error('Yanıt biçimi geçersiz.')
  let next={}
  for(let a of ans){if(!a||!Number.isInteger(a.id)||!block[a.id]||!Number.isInteger(a.kategori)||!codes[a.kategori])continue
- let x=block[a.id];if(a.kategori===0)next[x.id]='Belirsiz'
- else if(source(x).some(n=>n.not===a.not))next[x.id]=codes[a.kategori]+' · Not '+a.not}
+ let x=block[a.id],why=String(a.gerekce||'').replace(/\s*·\s*/g,', ').trim().slice(0,140)
+ if(a.kategori===0)next[x.id]='Belirsiz'+(why?' · '+why:'')
+ else if(source(x).some(n=>n.not===a.not))next[x.id]=codes[a.kategori]+(why?' · '+why:'')+' · Not '+a.not}
  if(!Object.keys(next).length)throw Error('Doğrulanabilir öneri alınamadı.')
  for(let k of Object.keys(next))next[k]+=' · '+name+' / '+model
  Object.assign(done,next);save({...done})
@@ -4555,7 +4564,7 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
    if(g>=0&&tl[i].person){const k=tl[i].person.trim();let v=per.get(k)||{kayit:new Set(),bekleme30:0,enUzun:0,toplam:0,aralik:0};v.kayit.add(x.no);v.aralik++;v.toplam+=g;if(g>=30)v.bekleme30++;if(g>v.enUzun)v.enUzun=g;per.set(k,v)}
    if(g>=0&&(!wait||g>wait.gun))wait={gun:g,kimde:tl[i].person||'—',baslangic:tl[i].when,bitis:end}
   }
-  return {x,tl,wait,o:{ilce:x.district,no:x.no,islem:x.r['işlem']||'',personel:x.team,iadeEden:x.agent||'',iadeTarihi:x.date||'',durum:x.flag,konu:codes[x.cat],oneri:x.ai?x.ai.split(' · ')[0]:'',ilkNot:tl[0]?tl[0].when:'',notSayisi:tl.length,enUzunBekleme:wait}}
+  return {x,tl,wait,o:{ilce:x.district,no:x.no,islem:x.r['işlem']||'',personel:x.team,iadeEden:x.agent||'',iadeTarihi:x.date||'',durum:x.flag,konu:codes[x.cat],oneri:x.ai?x.ai.split(' · ').slice(0,2).join(' · '):'',ilkNot:tl[0]?tl[0].when:'',notSayisi:tl.length,enUzunBekleme:wait}}
  })
  const kisiler=[...per].map(([k,v])=>({kisi:k,kayit:v.kayit.size,aralik:v.aralik,ortGun:v.aralik?Math.round(v.toplam/v.aralik):0,bekleme30Gun:v.bekleme30,enUzunGun:v.enUzun})).sort((a,b)=>b.bekleme30Gun-a.bekleme30Gun||b.enUzunGun-a.enUzunGun).slice(0,80)
  const detay=recs.slice().sort((a,b)=>((b.wait&&b.wait.gun)||0)-((a.wait&&a.wait.gun)||0)).slice(0,90).map(r=>({no:r.x.no,notlar:r.tl.slice(-10).map(n=>[n.when,n.person,n.txt.slice(0,150)])}))
