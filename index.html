@@ -1460,7 +1460,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             }, [tableData, hideEkOdemeGonderildi]);
 
             const toggleDateSort = () => setDateSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-            useEffect(() => { setWarningPersonnelFilter([]); setWarningThreshold(0); }, [sortField]);
+            useEffect(() => { setWarningPersonnelFilter([]); setWarningThreshold(sortField === 'fen_kayit_alinmayan' ? 2 : 0); }, [sortField]);
 
             useEffect(() => {
                 const today = new Date();
