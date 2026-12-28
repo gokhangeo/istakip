@@ -15,7 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
     <meta charset="UTF-8" />
-    <meta name="app-version" content="iade-hesap-2"><title>MEGSİS İŞ TAKİP by Gökhan Elgül</title>
+    <meta name="app-version" content="iade-hesap-3"><title>MEGSİS İŞ TAKİP by Gökhan Elgül</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23064e3b'%3E%3Cpath d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E">
     
     <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
@@ -4249,101 +4249,241 @@ function returnReport(list,chat,scope,mode){
  doc.save(file+'.pdf')
 }
 // SPDX-License-Identifier: MIT
-const labels={chatgpt:'ChatGPT',google:'Google · Gemini',gemini:'Gemini API',claude:'Claude API',local:'Ollama · Yerel'}
-const agentOrigin='http://127.0.0.1:14893'
-let bridgeToken=''
-const helpLink='Baglanti.exe dosyasını açıp tekrar deneyin. Tarayıcı sorarsa yerel ağ erişimine izin verin.'
-function pair(tab){
- return new Promise((resolve,reject)=>{
- if(!tab)return reject(Error('Açılır pencerelere izin verin.'))
- function finish(){clearInterval(timer);window.removeEventListener('message',receive)}
- function receive(e){
- if(e.origin!==agentOrigin||e.source!==tab||!e.data||e.data.type!=='MEGSIS_LINK'||typeof e.data.token!=='string'||!e.data.token)return
- bridgeToken=e.data.token;finish();resolve()
+// Hesap bağlantısı doğrudan tarayıcıdan: ek program gerekmez.
+const labels={chatgpt:'ChatGPT hesabı',google:'Google hesabı · Gemini',gemini:'Gemini API anahtarı',openai:'OpenAI API anahtarı',claude:'Claude API anahtarı',local:'Ollama · Yerel'}
+const GOOGLE_CLIENT_ID='770377287466-9sdilhbep0krvkvaa5dgm3l41bh4qbba.apps.googleusercontent.com'
+const GOOGLE_PROJECT='gemini-notebook-581839'
+const GOOGLE_SCOPES='openid email https://www.googleapis.com/auth/generative-language.retriever https://www.googleapis.com/auth/cloud-platform'
+const GEMINI='https://generativelanguage.googleapis.com/v1beta'
+const store={
+ get(k){try{return sessionStorage.getItem('megsis.'+k)||localStorage.getItem('megsis.'+k)||''}catch(e){return ''}},
+ set(k,v,keep){try{sessionStorage.setItem('megsis.'+k,v);if(keep)localStorage.setItem('megsis.'+k,v);else localStorage.removeItem('megsis.'+k)}catch(e){}},
+ del(k){try{sessionStorage.removeItem('megsis.'+k);localStorage.removeItem('megsis.'+k)}catch(e){}}
+}
+// ChatGPT hesabıyla giriş (OpenAI "Sign in with ChatGPT", açık kaynak/yerel uygulama akışı).
+// Yönlendirme 127.0.0.1'e yapılır; tarayıcı orada "bağlanılamadı" der, adres çubuğundaki bağlantı sayfaya yapıştırılır.
+const OAI='https://auth.openai.com',OAI_API='https://api.openai.com/v1',OAI_REDIRECT='http://127.0.0.1:1455/auth/callback'
+const OAI_SCOPES='openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'
+const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+const randomText=()=>b64url(crypto.getRandomValues(new Uint8Array(32)))
+function hostId(){let h=store.get('hostId');if(!/^urn:uuid:[0-9a-f-]{36}$/i.test(h)){h='urn:uuid:'+crypto.randomUUID();store.set('hostId',h,true)}return h}
+function readChatgpt(){try{return JSON.parse(localStorage.getItem('megsis.chatgpt')||'null')}catch(e){return null}}
+function saveChatgpt(c){try{c?localStorage.setItem('megsis.chatgpt',JSON.stringify(c)):localStorage.removeItem('megsis.chatgpt')}catch(e){}}
+function jwtClaims(t){try{return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){return null}}
+async function oaiToken(form){
+ let res;try{res=await fetch(OAI+'/api/accounts/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form).toString(),credentials:'omit'})}catch(e){throw Error('OpenAI giriş servisine ulaşılamadı.')}
+ let d={};try{d=await res.json()}catch(e){}
+ if(!res.ok)throw Object.assign(Error(d.error==='invalid_grant'?'Giriş kodu geçersiz veya süresi doldu. Girişi yeniden başlatın.':'ChatGPT girişi tamamlanamadı'+(d.error_description?': '+d.error_description:'.')),{code:d.error})
+ return d
+}
+async function chatgptStart(saved){
+ const state=randomText(),nonce=randomText(),verifier=randomText()
+ const challenge=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)))
+ const client=saved&&saved.client_id?saved.client_id:'dynamic_agent_client'
+ const q={client_id:client,response_type:'code',redirect_uri:OAI_REDIRECT,scope:OAI_SCOPES,resource:OAI_API,state,nonce,code_challenge:challenge,code_challenge_method:'S256',ext_agent_host_id:hostId()}
+ if(client==='dynamic_agent_client')q.agent_name_hint='MEGSİS İş Takip'
+ else{if(saved.id_token)q.id_token_hint=saved.id_token;if(saved.email)q.login_hint=saved.email}
+ sessionStorage.setItem('megsis.oaiPending',JSON.stringify({state,nonce,verifier,client,until:Date.now()+15*60000}))
+ return OAI+'/api/accounts/authorize?'+new URLSearchParams(q).toString()
+}
+async function chatgptFinish(pasted){
+ let p;try{p=JSON.parse(sessionStorage.getItem('megsis.oaiPending')||'null')}catch(e){}
+ if(!p||p.until<Date.now())throw Error('Giriş süresi doldu. "ChatGPT ile devam et" ile yeniden başlatın.')
+ let u;try{u=new URL(pasted.trim())}catch(e){throw Error('Adres çubuğundaki bağlantının tamamını yapıştırın (http://127.0.0.1:1455/auth/callback?code=… ile başlar).')}
+ const q=u.searchParams
+ if(q.get('state')!==p.state)throw Error('Bu bağlantı son başlatılan girişe ait değil. Girişi yeniden başlatın.')
+ if(q.get('error'))throw Error(q.get('error')==='access_denied'?'ChatGPT izni verilmedi.':'ChatGPT girişi tamamlanmadı ('+q.get('error')+').')
+ if(!q.get('code'))throw Error('Bağlantıda giriş kodu yok.')
+ let client=p.client,cid=q.get('client_id')
+ if(client==='dynamic_agent_client'){if(!cid||cid==='dynamic_agent_client')throw Error('ChatGPT uygulama kaydını tamamlamadı. Yeniden deneyin.');client=cid}
+ else if(cid&&cid!==client)throw Error('Seçilen hesapla eşleşmedi.')
+ const t=await oaiToken({grant_type:'authorization_code',client_id:client,code:q.get('code'),code_verifier:p.verifier,redirect_uri:OAI_REDIRECT,resource:OAI_API})
+ const c=jwtClaims(t.id_token||''),aud=c&&(Array.isArray(c.aud)?c.aud:[c.aud])
+ if(!c||c.iss!==OAI||!aud.includes(client)||c.nonce!==p.nonce||!c.sub||c.exp*1000<Date.now())throw Error('Kimlik doğrulanamadı. Girişi yeniden başlatın.')
+ if(!(' '+(t.scope||'')+' ').includes(' chatgpt.tokens.use.direct '))throw Error('Giriş yapıldı ama ChatGPT planını kullanma izni verilmedi. Hesap veya plan uygun olmayabilir.')
+ const old=readChatgpt()
+ if(old&&old.client_id===client&&old.subject&&old.subject!==c.sub)throw Error('Kayıtlı kullanıcıyla kimlik uyuşmuyor.')
+ sessionStorage.removeItem('megsis.oaiPending')
+ const rec={client_id:client,subject:c.sub,email:c.email||'',id_token:t.id_token,access:t.access_token,refresh:t.refresh_token||'',until:Date.now()+(Number(t.expires_in||3600)-120)*1000,scopes:(t.scope||'').split(' ')}
+ saveChatgpt(rec);return rec
+}
+let oaiRefreshing=null
+async function chatgptAccess(){
+ let c=readChatgpt()
+ if(!c||!c.access)throw Error('Önce ChatGPT hesabıyla giriş yapın.')
+ if(c.until>Date.now())return c.access
+ if(!c.refresh)throw Error('ChatGPT oturumunun süresi doldu. Yeniden giriş yapın.')
+ if(!oaiRefreshing)oaiRefreshing=(async()=>{
+  try{
+   const t=await oaiToken({grant_type:'refresh_token',client_id:c.client_id,refresh_token:c.refresh,resource:OAI_API})
+   if(t.scope&&!(' '+t.scope+' ').includes(' chatgpt.tokens.use.direct '))throw Error('ChatGPT plan izni kaldırılmış. Yeniden giriş yapın.')
+   const n={...c,access:t.access_token,refresh:t.refresh_token||c.refresh,until:Date.now()+(Number(t.expires_in||3600)-120)*1000,scopes:t.scope?t.scope.split(' '):c.scopes}
+   saveChatgpt(n);return n.access
+  }catch(e){if(e.code){saveChatgpt({client_id:c.client_id,subject:c.subject,email:c.email,id_token:c.id_token})}throw Error(e.code?'ChatGPT oturumunun süresi doldu. "ChatGPT ile devam et" ile yeniden giriş yapın.':e.message)}
+  finally{oaiRefreshing=null}
+ })()
+ return oaiRefreshing
+}
+async function chatgptStream(res){
+ const reader=res.body.getReader(),dec=new TextDecoder();let buf='',out=''
+ for(;;){
+  const {value,done}=await reader.read();if(done)break
+  buf+=dec.decode(value,{stream:true});let lines=buf.split('\n');buf=lines.pop()
+  for(const line of lines){
+   if(!line.startsWith('data:'))continue
+   let ev;try{ev=JSON.parse(line.slice(5).trim())}catch(e){continue}
+   if(ev.type==='response.output_text.delta')out+=ev.delta||''
+   else if(ev.type==='response.completed'){if(!out)for(const m of (ev.response&&ev.response.output)||[])for(const c of m.content||[])out+=c.text||'';return out}
+   else if(ev.type==='response.failed'||ev.type==='response.incomplete'||ev.type==='error'){
+    const code=((ev.response&&ev.response.error&&ev.response.error.code)||ev.code||'')
+    if(/usage_limit_exceeded/.test(code))throw Error('ChatGPT planınızın kullanım sınırı doldu. Sınır yenilenince devam edin veya chatgpt.com/settings/usage sayfasından bu uygulamanın sınırını artırın.')
+    if(/usage_unavailable/.test(code))throw Error('Bu ChatGPT hesabında plan kullanımı şu an açık değil. Uygulama iznini ChatGPT ayarlarından kontrol edin.')
+    throw Error('ChatGPT yanıtı tamamlanamadı.')
+   }
+  }
  }
- const until=Date.now()+90000
- const timer=setInterval(()=>{if(tab.closed||Date.now()>until){finish();reject(Error(helpLink))}},400)
- window.addEventListener('message',receive)
+ throw Error('Yanıt akışı yarım kaldı. Yeniden deneyin.')
+}
+let gsiLoad=null
+function loadGsi(){
+ if(window.google&&window.google.accounts&&window.google.accounts.oauth2)return Promise.resolve()
+ if(!gsiLoad)gsiLoad=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>resolve();s.onerror=()=>{gsiLoad=null;reject(Error('Google giriş servisi yüklenemedi. İnternet bağlantısını kontrol edin.'))};document.head.appendChild(s)})
+ return gsiLoad
+}
+// Google hesabıyla giriş: açılır pencerede hesap seçilir, erişim anahtarı yalnızca bu sekmede tutulur (yaklaşık 1 saat).
+async function googleToken(silent){
+ if(GOOGLE_CLIENT_ID.startsWith('__'))throw Error('Google girişi henüz yapılandırılmadı.')
+ await loadGsi()
+ return new Promise((resolve,reject)=>{
+  const hint=store.get('googleEmail')
+  const client=window.google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:GOOGLE_SCOPES,hint:hint||undefined,
+   callback:r=>{if(r.error)return reject(Error(r.error==='access_denied'?'Google izni verilmedi.':'Google girişi tamamlanmadı ('+r.error+').'));if(!window.google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/generative-language.retriever','https://www.googleapis.com/auth/cloud-platform'))return reject(Error('Gemini erişim izni verilmedi. Girişte tüm kutuları işaretleyin.'));resolve({token:r.access_token,until:Date.now()+(Number(r.expires_in||3600)-120)*1000})},
+   error_callback:e=>reject(Error(e&&e.type==='popup_failed_to_open'?'Açılır pencerelere izin verin.':e&&e.type==='popup_closed'?'Google penceresi kapatıldı.':'Google girişi tamamlanmadı.'))})
+  client.requestAccessToken({prompt:silent&&hint?'':'select_account'})
  })
 }
-async function service(action,provider,more={},signal){
- if(!bridgeToken&&action==='status')return {accounts:[],active:{},notice:''}
- if(!bridgeToken&&action==='models'){
- const popup=window.open(agentOrigin+'/link','_blank','popup,width=560,height=630')
- try{await pair(popup)}finally{if(popup)popup.close()}
- }
- if(!bridgeToken)throw Error(helpLink)
- let res
- try{res=await fetch(agentOrigin+'/service',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Analiz':bridgeToken},body:JSON.stringify({action,provider,...more}),signal})}
- catch(e){if(e.name==='AbortError')throw e;bridgeToken='';throw Error(helpLink)}
- if(!res.ok){bridgeToken='';throw Error(helpLink)}
- const data=await res.json();if(data.error)throw Error(data.error);return data
+function readGoogle(){try{let g=JSON.parse(sessionStorage.getItem('megsis.google')||'null');return g&&g.until>Date.now()?g:null}catch(e){return null}}
+async function failure(res,provider){
+ let info={};try{info=await res.json()}catch(e){}
+ const m=((info.error&&(info.error.message||info.error.type))||info.message||'').toString()
+ if(res.status===429){const l=m.toLowerCase();let t=l.includes('per day')||l.includes('perday')?'Günlük kota aşıldı.':l.includes('per minute')||l.includes('perminute')?'Dakikalık sınır aşıldı.':'İstek sınırı veya kota aşıldı.';return Error(t+' Tamamlanan sonuçlar korundu. Bekleyip devam edin veya sağlayıcı değiştirin.')}
+ if(res.status===401)return Error(provider==='google'?'Google oturumunun süresi doldu. Yeniden giriş yapın.':provider==='chatgpt'?'ChatGPT oturumu geçersiz. "ChatGPT ile devam et" ile yeniden giriş yapın.':'API anahtarı geçersiz.')
+ if(res.status===403)return Error(provider==='google'?'Bu Google hesabının Gemini erişim izni yok: '+m:'Erişim reddedildi: '+m)
+ return Error('Sağlayıcı HTTP '+res.status+' döndürdü.'+(m?' '+m:''))
 }
 function useBridge(busy,say,allow){
- const [provider,setProvider]=useState('chatgpt'),[models,setModels]=useState([]),[model,selectModel]=useState(''),[status,update]=useState({accounts:[],active:{}}),[index,pick]=useState(-1),[wait,waiting]=useState(false),[poll,polling]=useState(false),[loading,load]=useState(false)
- const secret=useRef(null),lock=busy||loading||poll
- const name=labels[provider],auth=provider==='chatgpt'||provider==='google',api=provider==='claude'||provider==='gemini'
- async function refresh(){let data=await service('status',provider);update(data);return data}
- useEffect(()=>{refresh().catch(e=>say(e.message))},[provider])
- function reset(){allow(false);setModels([]);selectModel('');say('');waiting(false);if(secret.current)secret.current.value=''}
+ const [provider,setProvider]=useState(()=>store.get('provider')||'chatgpt'),[gpt,setGpt]=useState(readChatgpt),[pending,setPending]=useState(false),paste=useRef(null),[models,setModels]=useState([]),[model,selectModel]=useState(''),[loading,load]=useState(false)
+ const [google,setGoogle]=useState(readGoogle),[email,setEmail]=useState(()=>store.get('googleEmail')),[keys,setKeys]=useState(()=>({gemini:store.get('key.gemini'),openai:store.get('key.openai'),claude:store.get('key.claude')})),[keep,remember]=useState(false)
+ const secret=useRef(null),lock=busy||loading
+ const name=labels[provider],api=provider==='gemini'||provider==='openai'||provider==='claude'
+ const connected=provider==='chatgpt'?!!(gpt&&gpt.access):provider==='google'?!!google:provider==='local'?models.length>0:api?!!keys[provider]:false
+ async function googleAccess(){
+  let g=google&&google.until>Date.now()?google:null
+  if(!g){g=await googleToken(true);sessionStorage.setItem('megsis.google',JSON.stringify(g));setGoogle(g)}
+  return g.token
+ }
+ async function request(url,opt={},signal){
+  const h={'Content-Type':'application/json'}
+  if(provider==='google'){h.Authorization='Bearer '+await googleAccess();h['x-goog-user-project']=GOOGLE_PROJECT}
+  if(provider==='gemini')h['x-goog-api-key']=keys.gemini
+  if(provider==='openai')h.Authorization='Bearer '+keys.openai
+  if(provider==='chatgpt')h.Authorization='Bearer '+await chatgptAccess()
+  if(provider==='claude'){h['x-api-key']=keys.claude;h['anthropic-version']='2023-06-01';h['anthropic-dangerous-direct-browser-access']='true'}
+  let res
+  try{res=await fetch(url,{...opt,headers:h,signal,credentials:'omit'})}
+  catch(e){if(e.name==='AbortError')throw e;throw Error(provider==='local'?'Ollama’ya ulaşılamadı. Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.':'Bağlantı kurulamadı. İnternet erişimini kontrol edin.')}
+  if(provider==='chatgpt'&&opt.stream){if(!res.ok)throw await failure(res,provider);return res}
+  if(!res.ok){if(res.status===401&&provider==='chatgpt'){let c=readChatgpt();if(c){saveChatgpt({client_id:c.client_id,subject:c.subject,email:c.email,id_token:c.id_token});setGpt(readChatgpt())}}
+  if(res.status===401&&provider==='google'){sessionStorage.removeItem('megsis.google');setGoogle(null)}throw await failure(res,provider)}
+  return res.json()
+ }
+ async function listModels(){
+  let out=[]
+  if(provider==='chatgpt'){let d=await request(OAI_API+'/models');out=(d.models||[]).filter(m=>m.visibility==='list').map(m=>({id:m.slug,name:m.display_name||m.slug}))}
+  if(provider==='google'||provider==='gemini'){let d=await request(GEMINI+'/models?pageSize=200');out=(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/^models\/gemini-/.test(m.name)).map(m=>({id:m.name.slice(7),name:m.displayName||m.name.slice(7)}))}
+  if(provider==='openai'){let d=await request('https://api.openai.com/v1/models');out=(d.data||[]).map(m=>m.id).filter(id=>/^(gpt-|o\d|chatgpt-)/.test(id)&&!/(audio|realtime|image|tts|transcribe|search|embedding|instruct)/.test(id)).sort().reverse().map(id=>({id,name:id}))}
+  if(provider==='claude'){let d=await request('https://api.anthropic.com/v1/models?limit=100');out=(d.data||[]).map(m=>({id:m.id,name:m.display_name||m.id}))}
+  if(provider==='local'){let d=await request('http://127.0.0.1:11434/api/tags');out=(d.models||[]).filter(m=>!/cloud/i.test(m.name)).map(m=>({id:m.name,name:m.name}))}
+  if(!out.length)throw Error('Uygun model bulunamadı. Hesap iznini veya yüklü modelleri kontrol edin.')
+  return out
+ }
  async function connect(){
- load(true);resetModels()
- function resetModels(){setModels([]);selectModel('');allow(false)}
- try{
- let d=await service('models',provider,{secret:secret.current?secret.current.value.trim():''})
- if(secret.current)secret.current.value=''
- await refresh()
- setModels(d.models);selectModel((d.models.find(m=>m.id==='gemini-3.1-flash-lite')||d.models[0]).id)
- say('Bağlantı hazır. Modeli ve aktarım iznini kontrol edin.')
- }catch(e){say(e.message)}finally{load(false)}
+  load(true);setModels([]);selectModel('');allow(false)
+  try{
+   let m=await listModels()
+   setModels(m);selectModel((m.find(x=>x.id==='gemini-3.1-flash-lite')||m.find(x=>/flash/.test(x.id))||m[0]).id)
+   say('Bağlantı hazır. Modeli ve aktarım iznini kontrol edin.')
+  }catch(e){say(e.message)}finally{load(false)}
  }
- useEffect(()=>{
- if(!poll)return
- let on=true,round=0
- const tick=async()=>{try{
- let d=await service('status',provider)
- if(!on)return
- if(d.notice.startsWith('Bağlandı')){update(d);polling(false);await connect();return}
- if(++round>320||!d.notice.startsWith('Tarayıcıda')){polling(false);say(round>320?'Giriş zaman aşımına uğradı.':d.notice);return}
- setTimeout(tick,1500)
- }catch(e){if(on){polling(false);say(e.message)}}}
- let id=setTimeout(tick,1200);return ()=>{on=false;clearTimeout(id)}
- },[poll])
+ useEffect(()=>{store.set('provider',provider,true);setModels([]);selectModel('');if(connected)connect()},[provider])
  async function login(){
- reset();load(true)
- const paired=!!bridgeToken;const tab=window.open(bridgeToken?'about:blank':agentOrigin+'/link','_blank')
- try{
- if(!bridgeToken){say('Baglanti.exe açıkken yeni pencerede bağlantıya izin verin.');await pair(tab)}
- else if(tab)tab.opener=null
- let r=await service('login',provider,{index});polling(true)
- if(tab&&!paired)tab.postMessage({type:'MEGSIS_LOGIN',url:r.url},agentOrigin);else if(tab)tab.location.replace(r.url);else waiting(r.url)
- say('Tarayıcı sekmesinde yetkiyi verip buraya dönün.')
- }catch(e){if(tab)tab.close();say(e.message)}finally{load(false)}
+  load(true);say('Google penceresinde hesabınızı seçip izin verin.')
+  try{
+   let g=await googleToken(false)
+   sessionStorage.setItem('megsis.google',JSON.stringify(g));setGoogle(g)
+   try{let r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+g.token}});let u=await r.json();if(u.email){setEmail(u.email);store.set('googleEmail',u.email,true)}}catch(e){}
+   load(false);await connect()
+  }catch(e){say(e.message);load(false)}
  }
- async function logout(){
- load(true);reset()
- try{await service('logout',provider);say('Yerel bağlantı kapatıldı.')}catch(e){say(e.message)}finally{load(false);refresh().catch(()=>{})}
+ async function gptLogin(){
+  say('');allow(false);setModels([])
+  const tab=window.open('about:blank','_blank')
+  try{
+   const url=await chatgptStart(gpt&&gpt.client_id?gpt:null)
+   if(tab){tab.opener=null;tab.location.replace(url)}else window.open(url,'_blank','noopener')
+   setPending(true)
+   say('Açılan sekmede ChatGPT ile giriş yapıp izin verin. Sonunda "bu siteye ulaşılamıyor" sayfası açılır; adres çubuğundaki bağlantının tamamını kopyalayıp buraya yapıştırın.')
+  }catch(e){if(tab)tab.close();say(e.message)}
+ }
+ async function gptFinish(){
+  load(true)
+  try{const rec=await chatgptFinish(paste.current?paste.current.value:'');setGpt(rec);setPending(false);load(false);await connect()}
+  catch(e){say(e.message);load(false)}
+ }
+ function saveKey(){
+  let v=secret.current?secret.current.value.trim():''
+  if(!v)return say('API anahtarını yazın.')
+  store.set('key.'+provider,v,keep);secret.current.value=''
+  setKeys(k=>({...k,[provider]:v}))
+ }
+ useEffect(()=>{if(api&&keys[provider]&&!models.length&&!loading)connect()},[keys])
+ function logout(){
+  allow(false);setModels([]);selectModel('')
+  if(provider==='chatgpt'){let c=readChatgpt();if(c&&c.refresh)fetch(OAI+'/api/accounts/oauth/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:c.refresh,token_type_hint:'refresh_token',client_id:c.client_id}).toString(),credentials:'omit'}).catch(()=>{});if(c)saveChatgpt({client_id:c.client_id,subject:c.subject,email:c.email,id_token:c.id_token});setGpt(readChatgpt());setPending(false)}
+  if(provider==='google'){if(google&&window.google&&window.google.accounts)window.google.accounts.oauth2.revoke(google.token,()=>{});sessionStorage.removeItem('megsis.google');setGoogle(null);store.del('googleEmail');setEmail('')}
+  if(api){store.del('key.'+provider);setKeys(k=>({...k,[provider]:''}))}
+  say('Bağlantı kesildi.')
  }
  async function askModel(prompt,json,signal){
- let data=await service('ask',provider,{model,prompt,json},signal)
- if(!json)return data.text
- let s=data.text.replace(/^[\s\S]*?<\/think>/,'').trim(),a=s.indexOf('['),b=s.lastIndexOf(']')
- if(a<0||b<a)throw Error('Model yanıtında doğrulanabilir bir liste yok. Başka bir model deneyin.')
- return JSON.parse(s.slice(a,b+1))
+  let text=''
+  if(provider==='chatgpt'){let res=await request(OAI_API+'/responses',{method:'POST',stream:true,body:JSON.stringify({model,store:false,stream:true,input:[{role:'user',content:prompt}]})},signal);text=await chatgptStream(res)}
+  if(provider==='google'||provider==='gemini'){
+   let body={contents:[{role:'user',parts:[{text:prompt}]}]};if(json)body.generationConfig={responseMimeType:'application/json'}
+   let d=await request(GEMINI+'/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',body:JSON.stringify(body)},signal)
+   text=((d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('')
+  }
+  if(provider==='openai'){let d=await request('https://api.openai.com/v1/chat/completions',{method:'POST',body:JSON.stringify({model,messages:[{role:'user',content:prompt}]})},signal);text=(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||''}
+  if(provider==='claude'){let d=await request('https://api.anthropic.com/v1/messages',{method:'POST',body:JSON.stringify({model,max_tokens:2500,messages:[{role:'user',content:prompt}]})},signal);text=(d.content||[]).map(c=>c.text||'').join('')}
+  if(provider==='local'){let d=await request('http://127.0.0.1:11434/api/chat',{method:'POST',body:JSON.stringify({model,stream:false,messages:[{role:'user',content:prompt}]})},signal);text=(d.message&&d.message.content)||''}
+  if(!text)throw Error('Boş yanıt alındı.')
+  if(!json)return text
+  let s=text.replace(/^[\s\S]*?<\/think>/,'').trim(),a=s.indexOf('['),b=s.lastIndexOf(']')
+  if(a<0||b<a)throw Error('Model yanıtında doğrulanabilir bir liste yok. Başka bir model deneyin.')
+  return JSON.parse(s.slice(a,b+1))
  }
- const panel=<div className="provider"><h3>Hesap bağlantısı</h3><small><a href="./Baglanti.zip" download>Windows aracını indir</a> · ZIP’i çıkarın ve Baglanti.exe’yi açık tutun.</small>
- <select aria-label="Sağlayıcı" disabled={lock} value={provider} onChange={e=>{reset();pick(-1);setProvider(e.target.value)}}>{Object.keys(labels).map(k=><option value={k} key={k}>{labels[k]}</option>)}</select>
- {provider==='chatgpt'&&<React.Fragment>
- <small>Uygun ChatGPT planının kullanım sınırları geçerlidir. <a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/settings/usage">Kullanımı yönet</a></small>
- {status.accounts.length>0&&<select aria-label="Hesap" value={index} disabled={lock} onChange={e=>pick(Number(e.target.value))}><option value="-1">Yeni hesap ekle</option>{status.accounts.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</React.Fragment>}
- {provider==='google'&&<small>Google Cloud masaüstü OAuth yapılandırması gerekir. Google hesabıyla giriş proje kotasını değiştirmez.</small>}
- {api&&<React.Fragment><small>API kullanımı ücretli olabilir. Anahtar yalnızca bu oturumda tutulur.</small><input type="password" ref={secret} autoComplete="off" disabled={lock} placeholder="API anahtarı"/></React.Fragment>}
- {provider==='local'&&<small>Ollama açık olmalı. Bilgisayara indirilmiş bir model seçin.</small>}
- {auth&&<button disabled={lock} onClick={login}>{provider==='chatgpt'?'ChatGPT ile devam et':'Google ile devam et'}</button>}
- {wait&&poll&&<a href={wait} target="_blank" rel="noreferrer">Yetkilendirme sekmesini aç</a>}
- {poll&&<button onClick={()=>{polling(false);logout()}}>Girişi iptal et</button>}
- {(!auth||status.active[provider])&&<button disabled={lock} onClick={connect}>{status.active[provider]?'Modelleri yenile':'Bağlan ve modelleri getir'}</button>}
- {status.active[provider]&&<div><small>{status.active[provider]}</small><button disabled={lock} onClick={logout}>Bağlantıyı kes</button></div>}
+ const keyLinks={gemini:'https://aistudio.google.com/apikey',openai:'https://platform.openai.com/api-keys',claude:'https://console.anthropic.com/settings/keys'}
+ const panel=<div className="provider"><h3>Hesap bağlantısı</h3>
+ <select aria-label="Sağlayıcı" disabled={lock} value={provider} onChange={e=>{say('');allow(false);setProvider(e.target.value)}}>{Object.keys(labels).map(k=><option value={k} key={k}>{labels[k]}</option>)}</select>
+ {provider==='chatgpt'&&<React.Fragment><small>{gpt&&gpt.access?'Bağlı: '+(gpt.email||'ChatGPT hesabı')+'. Oturum bu bilgisayarda kayıtlı, kendiliğinden yenilenir.':'ChatGPT Plus/Pro planınızla giriş yapın; ek program gerekmez.'} <a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/settings/usage">Kullanımı yönet</a></small>
+ {!(gpt&&gpt.access)&&<button disabled={lock} onClick={gptLogin}>{pending?'Girişi yeniden başlat':'ChatGPT ile devam et'}</button>}
+ {pending&&!(gpt&&gpt.access)&&<React.Fragment><input ref={paste} disabled={lock} placeholder="http://127.0.0.1:1455/auth/callback?code=…" onKeyDown={e=>{if(e.key==='Enter')gptFinish()}}/><button disabled={lock} onClick={gptFinish}>Girişi tamamla</button></React.Fragment>}</React.Fragment>}
+ {provider==='google'&&<small>{google?'Bağlı: '+(email||'Google hesabı')+'. Oturum bu sekmede yaklaşık 1 saat geçerli, süresi dolunca kendiliğinden yenilenir.':'Google hesabınızla giriş yapın; ek program veya anahtar gerekmez.'}</small>}
+ {provider==='google'&&!google&&<button disabled={lock} onClick={login}>Google ile giriş yap</button>}
+ {api&&!keys[provider]&&<React.Fragment><small>API kullanımı ücretli olabilir. <a target="_blank" rel="noopener noreferrer" href={keyLinks[provider]}>Anahtar al</a></small><input type="password" ref={secret} autoComplete="off" disabled={lock} placeholder="API anahtarı" onKeyDown={e=>{if(e.key==='Enter')saveKey()}}/><label><input type="checkbox" checked={keep} onChange={e=>remember(e.target.checked)}/> Bu bilgisayarda hatırla</label><button disabled={lock} onClick={saveKey}>Bağlan ve modelleri getir</button></React.Fragment>}
+ {api&&keys[provider]&&<small>Anahtar kayıtlı (…{keys[provider].slice(-4)}).</small>}
+ {provider==='local'&&<React.Fragment><small>Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.</small>{!models.length&&<button disabled={lock} onClick={connect}>Bağlan ve modelleri getir</button>}</React.Fragment>}
+ {connected&&<button disabled={lock} onClick={connect}>Modelleri yenile</button>}
+ {connected&&provider!=='local'&&<button disabled={lock} onClick={logout}>{provider==='google'||provider==='chatgpt'?'Çıkış yap':'Anahtarı sil'}</button>}
  {models.length>0&&<select disabled={lock} aria-label="Model" value={model} onChange={e=>{allow(false);selectModel(e.target.value)}}>{models.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select>}
  </div>
  return {panel,provider,model,name,askModel}
