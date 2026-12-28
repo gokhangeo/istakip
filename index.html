@@ -1018,9 +1018,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             else if (sortField === 'iptal_edilen') { dynamicCardTitle = "Toplam İptal Edilen"; showFenKayitli = false; }
             else if (sortField === 'fen_kayit_alinmayan') { dynamicCardTitle = "Toplam F.K. Alınmayan"; showFenKayitli = false; }
             else if (sortField === 'harci_yatirilmayan') { dynamicCardTitle = "Toplam Harcı Yatırılmayan"; showFenKayitli = false; }
-            else if (sortField === 'plan_ornegi') { dynamicCardTitle = "Toplam Plan Örneği"; showFenKayitli = false;
-                // Kart, haritadaki ve tablodaki sayıyla aynı: fen kayıtlı, kapanmamış, Ek Ödeme gizliyse onlar hariç.
-                dynamicDataToProcess = filtered.filter(d => { const fn = d['fen kayıt no']; const st = String(d['başvuru durumu'] || '').toLocaleLowerCase('tr'); return fn != null && fn !== '' && fn !== 0 && fn !== '0' && !st.includes('eksiklikten iade edildi') && !st.includes('tescile gönderildi') && !(hideEk && st.includes('ek ödeme gönderildi')); }); }
+            else if (sortField === 'plan_ornegi') { dynamicCardTitle = "Toplam Plan Örneği"; showFenKayitli = true; }
             else if (sortField === 'eksiklik_tamamlandi') { dynamicCardTitle = "Toplam Eksiklik Tamamlandı"; showFenKayitli = true; }
             else if (sortField === 'onemli_isler') { dynamicCardTitle = "Toplam Önemli İşler"; showFenKayitli = true; }
             else if (sortField === 'gorevlendirme_yapilmayan') { dynamicCardTitle = "Toplam Atanmayan"; showFenKayitli = false; }
