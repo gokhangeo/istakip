@@ -361,6 +361,8 @@
 .geoStaff p{padding:12px;color:#526c7f}
 .gChips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 2px}
 .gChips button{border-radius:18px;border:1px solid #d6e1e8;background:#f1f5f8;color:#35506a;padding:7px 15px;font:600 13.5px 'Segoe UI',sans-serif;cursor:pointer}
+
+.gOpts{margin-left:auto;display:flex;align-items:center;gap:8px}.gOpt{display:flex;align-items:center;gap:6px;border:1px solid #d6e1e8;background:#f8fafc;color:#35506a;border-radius:18px;padding:6px 13px;font:600 13px 'Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}.gOpt.on{background:#eef6f5;border-color:#9fd3cd;color:#0b5f59}.gOpt input{margin:0;accent-color:#087a72}.gOptSel{border:1px solid #d6e1e8;background:#f8fafc;color:#35506a;border-radius:18px;padding:6px 12px;font:600 13px 'Segoe UI',sans-serif;cursor:pointer}
 .gChips button.on{background:#087a72;border-color:#087a72;color:white}.gChips button.on.red{background:#d93f3f;border-color:#d93f3f}
 .gLegend{display:flex;gap:14px;margin-left:auto;font-size:13px;color:#35506a}.gLegend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
 .gStack{display:flex;width:100%;border-radius:9px;background:#edf3f6;overflow:hidden}.gStack em{display:block;height:100%;transition:width .4s}
@@ -997,7 +999,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
         
         // --- BİLEŞENLER (COMPONENTS) ---
 
-        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode, onMapFilter, islemSel, hideEk }) { 
+        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode, onMapFilter, islemSel, hideEk, setHideEk, iade, setIade }) { 
             const metricsAll = calcMetrics(data.filter(d => {
                 if (selectedIl.length > 0 && !selectedIl.includes(d._province)) return false;
                 if (selectedIlce.length > 0 && !selectedIlce.includes(d._district)) return false;
@@ -1096,7 +1098,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>F.K. Alınmayan: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.fenKayitAlinmayan}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Harcı Yatırılmayan: </span><span style={{fontSize: '1.1rem', color: '#dc2626', fontWeight: 'bold'}}>{metrics.harciYatirilmayan}</span></div>
                     </div>
-                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} onMapFilter={onMapFilter} islemSel={islemSel} hideEk={hideEk}/></React.Fragment>
+                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} onMapFilter={onMapFilter} islemSel={islemSel} hideEk={hideEk} setHideEk={setHideEk} iade={iade} setIade={setIade}/></React.Fragment>
             ); 
         }
 
@@ -1447,7 +1449,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             );
         };
 
-        function WarningTable({ mapFilter, data, isEngineer, personnelFilterType, onFilterChange, sortField, onWarningRowsChange, warningThreshold, setWarningThreshold, reportSummary, hideEkOdemeGonderildi, setHideEkOdemeGonderildi }) {
+        function WarningTable({ mapFilter, data, isEngineer, personnelFilterType, onFilterChange, sortField, onWarningRowsChange, warningThreshold, setWarningThreshold, reportSummary, hideEkOdemeGonderildi, setHideEkOdemeGonderildi, iadeIptalFilter = 'all', setIadeIptalFilter = () => {} }) {
             const isTescilEdilen = sortField === 'tescile_giden';
             const isIptalEdilen = sortField === 'iptal_edilen';
             const isClosedMode = isTescilEdilen || isIptalEdilen;
@@ -1456,7 +1458,6 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             const [dateSortOrder, setDateSortOrder] = useState('asc');
             const [warningPersonnelFilter, setWarningPersonnelFilter] = useState([]);
             const [showWarningPersonnelModal, setShowWarningPersonnelModal] = useState(false);
-            const [iadeIptalFilter, setIadeIptalFilter] = useState('all');
             const tableData = React.useMemo(() => Array.isArray(data) ? data : [], [data]);
             const warningEligibleData = React.useMemo(() => {
                 if (!hideEkOdemeGonderildi) return tableData;
@@ -1914,21 +1915,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                     <div className="warning-table-header"> 
                         <h3>{warningTitle}</h3> 
                         <div className="button-group"> 
-                             <div style={{display: 'flex', alignItems: 'center', marginRight: '10px'}}>
-                                 <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#991b1b', marginRight: '5px', whiteSpace: 'nowrap'}}>
-                                     <input type="checkbox" checked={hideEkOdemeGonderildi} onChange={(e) => setHideEkOdemeGonderildi(e.target.checked)} style={{marginRight: '5px'}} />
-                                     Ek Ödeme Gönderildi olanları gizle
-                                 </label>
-                             </div>
-                             {!isClosedMode && (
-                                 <div style={{display: 'flex', alignItems: 'center', marginRight: '10px'}}>
-                                     <select value={iadeIptalFilter} onChange={(e) => setIadeIptalFilter(e.target.value)} title="Son başvuru açıklamasında iade/iptal/red ifadesi geçen işlemleri ayırır" style={{fontSize: '0.9rem', padding: '4px', borderRadius: '4px', border: '1px solid #dc2626', color: '#991b1b', fontWeight: 'bold'}}>
-                                         <option value="all">İade/İptal: Tümü</option>
-                                         <option value="only">⚠ Sadece İade/İptal</option>
-                                         <option value="hide">İade/İptal olanları gizle</option>
-                                     </select>
-                                 </div>
-                             )}
+                             {/* Ek Ödeme gizle ve İade/İptal seçimi harita bölümüne taşındı. */}
                              {(!isOnemliIslerMode && !isUygunOlmayanIadeMode && sortField !== 'plan_ornegi' && !isGorevlendirmeYapilmayan && !isHarciYatirilmayan && !isIadeEdilen) && (
                                  <div style={{display: 'flex', alignItems: 'center', marginRight: '10px'}}>
                                      <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#991b1b', marginRight: '5px'}}>Süre:</label>
@@ -3705,6 +3692,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
 
             const [warningThreshold, setWarningThreshold] = useState(0);
             const [hideEkOdemeGonderildi, setHideEkOdemeGonderildi] = useState(true);
+            const [iadeIptalFilter, setIadeIptalFilter] = useState('all');
             const [megsisData, setMegsisData] = useState([]);
 
             const modalContentRef = useRef(null);
@@ -4052,7 +4040,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                      </div>
                     <div className="activeFilterBar"><span>Aktif filtre</span><b>{activeFilterSummary}</b></div>
                     </div>
-                    <Dashboard hideEk={hideEkOdemeGonderildi} onMapFilter={setMapFilter} islemSel={selectedIslem} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
+                    <Dashboard hideEk={hideEkOdemeGonderildi} setHideEk={setHideEkOdemeGonderildi} iade={iadeIptalFilter} setIade={setIadeIptalFilter} onMapFilter={setMapFilter} islemSel={selectedIslem} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
                     
 
                     {chartWarningFilter && (
@@ -4061,7 +4049,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             <button className="download-btn" style={{backgroundColor: '#2563eb'}} onClick={() => setChartWarningFilter(null)}>Grafik Filtresini Temizle</button>
                         </div>
                     )}
-                    <WarningTable mapFilter={mapFilter} data={chartFilteredWarningData} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} sortField={sortField} onWarningRowsChange={setMegsisData} warningThreshold={warningThreshold} setWarningThreshold={setWarningThreshold} reportSummary={warningReportSummary} hideEkOdemeGonderildi={hideEkOdemeGonderildi} setHideEkOdemeGonderildi={setHideEkOdemeGonderildi} />
+                    <WarningTable mapFilter={mapFilter} data={chartFilteredWarningData} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} sortField={sortField} onWarningRowsChange={setMegsisData} warningThreshold={warningThreshold} setWarningThreshold={setWarningThreshold} reportSummary={warningReportSummary} hideEkOdemeGonderildi={hideEkOdemeGonderildi} setHideEkOdemeGonderildi={setHideEkOdemeGonderildi} iadeIptalFilter={iadeIptalFilter} setIadeIptalFilter={setIadeIptalFilter} />
                     <DataTable data={filteredData} sortField={sortField} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} />
                     
                     <ReportComparison engineers={engineers} isEngineer={isEngineer} />
@@ -4227,7 +4215,7 @@ function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})
  return out}
 function rawOf(r,t0){let raw=String(r.basvuruAciklama||t0['başvuru açıklama']||'').trim();if(!raw||raw==='-')raw=String(t0._extra||'').trim();return raw}
 function stackBar(t,max,h){return <span className="gStack" style={{height:h||8}}>{t.map((v,i)=>v>0&&<em key={i} title={tierNames[i]+': '+v} style={{width:(v*100/max)+'%',background:tierColors[i]}}/>)}</span>}
-function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField,personnelFilterType='all',islemGroupMode='detail',onMapFilter,islemSel=[],hideEk=false}){
+function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField,personnelFilterType='all',islemGroupMode='detail',onMapFilter,islemSel=[],hideEk=false,setHideEk,iade='all',setIade}){
  const [manual,set]=useState(''),[expanded,expand]=useState(false),[gmode,setG]=useState(0),[picked,setPicked]=useState([]),[pickOpen,setPickOpen]=useState(false),[lim,setLim]=useState(300),[openJob,setOpen]=useState(null),[islemF,setIslemF]=useState(''),[pAll,setPAll]=useState(false),[srt,setSrt]=useState(['d',-1]),[kpiF,setKpiF]=useState(''),jobsRef=useRef(null)
  const cities=useMemo(()=>[...new Set(data.map(r=>geoCity(r._province)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')),[data])
  const scope=provinces.length?provinces.map(geoCity).filter(Boolean):cities
@@ -4344,7 +4332,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  {city&&(gData||dRows.length>0)&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(!m)return;const src=(gData?gData.rows:dRows.map(j=>({...j,d:j.d==null?0:j.d,t:j.t==null?0:j.t,dn:j.d==null}))).filter(islemMatch).filter(j=>kpiF!=='alert'||alertStatus(j.durum));if(!src.length){alert('Bu seçimde iş yok.');return}const alOn=kpiF==='alert',cntA=alOn?new Map(layout.map(t=>[t.n,0])):counts,stA=new Map();if(alOn){src.forEach(j=>{if(cntA.has(j.n))cntA.set(j.n,cntA.get(j.n)+1);if(focusNames.length&&!focusNames.includes(j.n))return;(j.team||[]).filter(typeOk).forEach(p=>{const v=stA.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t||0]++;v.old=Math.max(v.old,j.d||0);stA.set(p,v)})})}delayReport(city,gmode,{by:new Map(),rows:src},focusNames,layout,cntA,colors,high,fmt,box&&{names:focusNames,box,staff:(alOn?[...stA].sort((x,y)=>y[1].c-x[1].c).map(([n,v])=>[n,v.c]):gData?gStaff.map(([n,v])=>[n,v.c]):staff),palette,shades},alOn?stA:new Map(gStaff),m,picked,islemTxt,kpiF==='alert'?'Eksiklik tamamlandı / İlgilisine verildi':topic)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option><option value="ozet">Kısa özet (müdürlük)</option><option value="kisi1">Personel sayfaları (kişi başı 1 sayfa)</option><option value="secili" disabled={!picked.length}>Seçili personel ({picked.length})</option></select>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
- {city&&<div className="gChips">{canDelay&&[[0,'Yoğunluk'],[5,'5+ gün'],[7,'7+ gün'],[15,'15+ gün'],[30,'30+ gün'],[60,'60+ gün'],...([0,5,7,15,30,60].includes(gmode)?[]:[[gmode,gmode+'+ gün']])].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}<button className="gPick" onClick={()=>setPickOpen(true)}>{picked.length?picked.length+' personel seçili':'Personel seç'}</button>{picked.length>0&&<button onClick={()=>setPicked([])}>Seçimi temizle ×</button>}</div>}
+ {city&&<div className="gChips">{canDelay&&[[0,'Yoğunluk'],[5,'5+ gün'],[7,'7+ gün'],[15,'15+ gün'],[30,'30+ gün'],[60,'60+ gün'],...([0,5,7,15,30,60].includes(gmode)?[]:[[gmode,gmode+'+ gün']])].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}<button className="gPick" onClick={()=>setPickOpen(true)}>{picked.length?picked.length+' personel seçili':'Personel seç'}</button>{picked.length>0&&<button onClick={()=>setPicked([])}>Seçimi temizle ×</button>}<span className="gOpts">{setHideEk&&<label className={'gOpt'+(hideEk?' on':'')}><input type="checkbox" checked={hideEk} onChange={e=>setHideEk(e.target.checked)}/>Ek Ödeme Gönderildi gizle</label>}{setIade&&sortField!=='tescile_giden'&&sortField!=='iptal_edilen'&&<select className="gOptSel" value={iade} onChange={e=>setIade(e.target.value)} title="Son başvuru açıklamasında iade/iptal/red ifadesi geçen işlemleri ayırır"><option value="all">İade/İptal: Tümü</option><option value="only">Sadece İade/İptal</option><option value="hide">İade/İptal olanları gizle</option></select>}</span></div>}
  {!city?<p>{cities.length?'Raporda birden çok il var. Haritasını görmek istediğiniz ili seçin.':'İl bilgisi bulunamadı. Harita için il seçin.'}</p>:
  <React.Fragment>{(gData||dRows.length>0)&&<div className="gKpis">{(()=>{const src=gData?scopeJobs:dRows;let old=0,al=0;const ppl=new Set();src.forEach(j=>{old=Math.max(old,j.d||0);if(alertStatus(j.durum))al++;j.team.forEach(p=>ppl.add(p))});const go=()=>setTimeout(()=>jobsRef.current&&jobsRef.current.scrollIntoView({behavior:'smooth',block:'start'}),50)
   return [[gData?gmode+'+ gün bekleyen iş':'Bekleyen iş',fmt(src.length),gData?'#dc2626':'#16324b','',()=>{setKpiF('');setIslemF('');setPicked([]);go()},'Tüm işleri göster'],['En eski',old+' gün','#9b1c1c','',()=>{setKpiF('');setSrt(['d',-1]);go()},'En eski işten sırala'],['Personel',ppl.size,'#16324b','',()=>setPickOpen(true),'Personel seç'],['Eksiklik tamamlandı · İlgilisine verildi',al,'#dc2626','alert',()=>{const on=kpiF!=='alert';setKpiF(on?'alert':'');if(on)go()},'Yalnız bunları listele']].map(([a,b,c,k,fn,tip])=><button type="button" key={a} title={tip} className={k&&kpiF===k?'on':''} style={{borderLeftColor:c}} onClick={fn}><span>{a}</span><b style={{color:a==='En eski'||a.startsWith('Eksiklik')||a.includes('+ gün')?c:'#16324b'}}>{b}</b></button>)})()}</div>}{!focusNames.length&&pCounts.length>0&&<div className="pGridWrap"><div className="gJobsHead"><b>{city} · personel {gData?'bekleyen iş':'işlem'} sayıları</b><span>Tıklayınca personel seçimine eklenir{picked.length>0&&<button onClick={()=>setPicked([])}>Seçimi temizle ×</button>}</span></div><div className="pGrid">{(pAll?pCounts:pCounts.slice(0,18)).map(([n,v])=>{const eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n)),mx=pCounts[0][1];return <button key={n} className={picked.includes(n)?'active':''} onClick={()=>togglePick(n)}><b style={eng?{color:'#1d4ed8'}:null}>{n}{eng&&<small>Müh.</small>}</b><i><em style={{width:(v*100/mx)+'%'}}/></i><strong>{fmt(v)}</strong></button>})}</div>{pCounts.length>18&&<button className="gMore" onClick={()=>setPAll(!pAll)}>{pAll?'Daha az göster':'Tüm personeli göster ('+pCounts.length+')'}</button>}</div>}<div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" key={focusKey} viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={focus+' haritası'} style={{fontSize:box.size/(focusNames.length>1?22:14)+'px'}}>
