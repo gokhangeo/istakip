@@ -997,7 +997,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
         
         // --- BİLEŞENLER (COMPONENTS) ---
 
-        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode, onMapFilter, islemSel }) { 
+        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode, onMapFilter, islemSel, hideEk }) { 
             const metrics = calcMetrics(data.filter(d => {
                 if (selectedIl.length > 0 && !selectedIl.includes(d._province)) return false;
                 if (selectedIlce.length > 0 && !selectedIlce.includes(d._district)) return false;
@@ -1094,7 +1094,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>F.K. Alınmayan: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.fenKayitAlinmayan}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Harcı Yatırılmayan: </span><span style={{fontSize: '1.1rem', color: '#dc2626', fontWeight: 'bold'}}>{metrics.harciYatirilmayan}</span></div>
                     </div>
-                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} onMapFilter={onMapFilter} islemSel={islemSel}/></React.Fragment>
+                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} onMapFilter={onMapFilter} islemSel={islemSel} hideEk={hideEk}/></React.Fragment>
             ); 
         }
 
@@ -4050,7 +4050,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                      </div>
                     <div className="activeFilterBar"><span>Aktif filtre</span><b>{activeFilterSummary}</b></div>
                     </div>
-                    <Dashboard onMapFilter={setMapFilter} islemSel={selectedIslem} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
+                    <Dashboard hideEk={hideEkOdemeGonderildi} onMapFilter={setMapFilter} islemSel={selectedIslem} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
                     
 
                     {chartWarningFilter && (
@@ -4225,7 +4225,7 @@ function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})
  return out}
 function rawOf(r,t0){let raw=String(r.basvuruAciklama||t0['başvuru açıklama']||'').trim();if(!raw||raw==='-')raw=String(t0._extra||'').trim();return raw}
 function stackBar(t,max,h){return <span className="gStack" style={{height:h||8}}>{t.map((v,i)=>v>0&&<em key={i} title={tierNames[i]+': '+v} style={{width:(v*100/max)+'%',background:tierColors[i]}}/>)}</span>}
-function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField,personnelFilterType='all',islemGroupMode='detail',onMapFilter,islemSel=[]}){
+function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField,personnelFilterType='all',islemGroupMode='detail',onMapFilter,islemSel=[],hideEk=false}){
  const [manual,set]=useState(''),[expanded,expand]=useState(false),[gmode,setG]=useState(0),[picked,setPicked]=useState([]),[pickOpen,setPickOpen]=useState(false),[lim,setLim]=useState(300),[openJob,setOpen]=useState(null),[islemF,setIslemF]=useState(''),[pAll,setPAll]=useState(false),[srt,setSrt]=useState(['d',-1])
  const cities=useMemo(()=>[...new Set(data.map(r=>geoCity(r._province)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')),[data])
  const scope=provinces.length?provinces.map(geoCity).filter(Boolean):cities
@@ -4257,7 +4257,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
   rows.forEach(j=>{let v=by.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by.set(j.n,v)});return {by,rows}},[gBase,pickedKey])
  // Fen kaydı alınmayan başvurular yalnız sıralamada 'Fen Kayıt Alınmayan' seçilince sayılır (harç yatırılmayanlar hariç).
  const hasFen=r=>{const f=r['fen kayıt no'];return f!=null&&f!==''&&f!==0&&f!=='0'}
- const recs0=useMemo(()=>sortField==='fen_kayit_alinmayan'?records.filter(r=>!hasFen(r)):sortField==='harci_yatirilmayan'?records:records.filter(hasFen),[records,sortField])
+ const recs0=useMemo(()=>{const rs=sortField==='fen_kayit_alinmayan'?records.filter(r=>!hasFen(r)):sortField==='harci_yatirilmayan'?records:records.filter(hasFen);return hideEk?rs.filter(r=>!String(r['başvuru durumu']||'').toLocaleLowerCase('tr').includes('ek ödeme gönderildi')):rs},[records,sortField,hideEk])
  const recs=useMemo(()=>filtering?recs0.filter(r=>inPicked(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))):recs0,[recs0,pickedKey])
  useEffect(()=>{if(!waitingMode||!canDelay||!setThreshold)return;const t=threshold>0?threshold:0;if(t!==gmode){setG(t);setIslemF('');setLim(300);setOpen(null)}},[threshold])
  const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n))
