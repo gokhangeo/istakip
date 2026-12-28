@@ -4384,7 +4384,7 @@ async function failure(res,provider){
  return Error('Sağlayıcı HTTP '+res.status+' döndürdü.'+(m?' '+m:''))
 }
 function useBridge(busy,say,allow){
- const [provider,setProvider]=useState(()=>store.get('provider')||'chatgpt'),[gpt,setGpt]=useState(readChatgpt),[pending,setPending]=useState(false),paste=useRef(null),[models,setModels]=useState([]),[model,selectModel]=useState(''),[loading,load]=useState(false)
+ const [provider,setProvider]=useState(()=>store.get('provider')||'chatgpt'),[gpt,setGpt]=useState(readChatgpt),[pending,setPending]=useState(false),paste=useRef(null),[models,setModels]=useState([]),[model,selectModel]=useState(''),[loading,load]=useState(false),[fetching,setFetching]=useState(false)
  const [google,setGoogle]=useState(readGoogle),[email,setEmail]=useState(()=>store.get('googleEmail')),[keys,setKeys]=useState(()=>({gemini:store.get('key.gemini'),openai:store.get('key.openai'),claude:store.get('key.claude')})),[keep,remember]=useState(false)
  const secret=useRef(null),lock=busy||loading
  const name=labels[provider],api=provider==='gemini'||provider==='openai'||provider==='claude'
@@ -4426,13 +4426,14 @@ function useBridge(busy,say,allow){
  async function connect(silent){
   const c=cached()
   if(silent&&c&&c.list&&c.list.length){setModels(c.list);selectModel(pickModel(c.list,c.selected))}
-  else{load(true);setModels([]);selectModel('');allow(false)}
+  else{setModels([]);selectModel('');allow(false)}
+  setFetching(true)
   try{
    let m=await listModels(),keep=c&&c.selected
    setModels(m);const id=pickModel(m,keep);selectModel(id)
    try{localStorage.setItem('megsis.models.'+provider,JSON.stringify({list:m,selected:id,at:Date.now()}))}catch(e){}
    if(!silent||!c)say('Bağlantı hazır. Modeli ve aktarım iznini kontrol edin.')
-  }catch(e){if(!(silent&&c))say(e.message)}finally{load(false)}
+  }catch(e){if(!(silent&&c))say(e.message)}finally{setFetching(false)}
  }
  useEffect(()=>{store.set('provider',provider,true);setModels([]);selectModel('');if(connected)connect(true)},[provider])
  async function login(){
@@ -4501,8 +4502,9 @@ function useBridge(busy,say,allow){
  {api&&!keys[provider]&&<React.Fragment><small>API kullanımı ücretli olabilir. <a target="_blank" rel="noopener noreferrer" href={keyLinks[provider]}>Anahtar al</a></small><input type="password" ref={secret} autoComplete="off" disabled={lock} placeholder="API anahtarı" onKeyDown={e=>{if(e.key==='Enter')saveKey()}}/><label><input type="checkbox" checked={keep} onChange={e=>remember(e.target.checked)}/> Bu bilgisayarda hatırla</label><button disabled={lock} onClick={saveKey}>Bağlan ve modelleri getir</button></React.Fragment>}
  {api&&keys[provider]&&<small>Anahtar kayıtlı (…{keys[provider].slice(-4)}).</small>}
  {provider==='local'&&<React.Fragment><small>Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.</small>{!models.length&&<button disabled={lock} onClick={connect}>Bağlan ve modelleri getir</button>}</React.Fragment>}
- {connected&&<button disabled={lock} onClick={()=>connect(false)}>Modelleri yenile</button>}
+ {connected&&<button disabled={lock} onClick={connect}>Modelleri yenile</button>}
  {connected&&provider!=='local'&&<button disabled={lock} onClick={logout}>{provider==='google'||provider==='chatgpt'?'Çıkış yap':'Anahtarı sil'}</button>}
+ {fetching&&<small>Modeller yükleniyor…</small>}
  {models.length>0&&<select disabled={lock} aria-label="Model" value={model} onChange={e=>{allow(false);chooseModel(e.target.value)}}>{models.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select>}
  </div>
  return {panel,provider,model,name,askModel}
