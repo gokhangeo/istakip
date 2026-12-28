@@ -15,7 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
     <meta charset="UTF-8" />
-    <meta name="app-version" content="iade-hesap-3"><title>MEGSİS İŞ TAKİP by Gökhan Elgül</title>
+    <meta name="app-version" content="iade-hesap-4"><title>MEGSİS İŞ TAKİP by Gökhan Elgül</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23064e3b'%3E%3Cpath d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E">
     
     <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
@@ -4262,6 +4262,8 @@ const store={
 }
 // ChatGPT hesabıyla giriş (OpenAI "Sign in with ChatGPT", açık kaynak/yerel uygulama akışı).
 // Yönlendirme 127.0.0.1'e yapılır; tarayıcı orada "bağlanılamadı" der, adres çubuğundaki bağlantı sayfaya yapıştırılır.
+// OpenAI plan belirteçli model isteklerine tarayıcıdan izin vermediği için model istekleri Yaver sunucusundaki vekilden geçer (belirteç saklanmaz).
+const OAI_PROXY='https://140-84-190-45.sslip.io/istakip-openai/v1'
 const OAI='https://auth.openai.com',OAI_API='https://api.openai.com/v1',OAI_REDIRECT='http://127.0.0.1:1455/auth/callback'
 const OAI_SCOPES='openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'
 const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
@@ -4391,7 +4393,7 @@ function useBridge(busy,say,allow){
   if(provider==='claude'){h['x-api-key']=keys.claude;h['anthropic-version']='2023-06-01';h['anthropic-dangerous-direct-browser-access']='true'}
   let res
   try{res=await fetch(url,{...opt,headers:h,signal,credentials:'omit'})}
-  catch(e){if(e.name==='AbortError')throw e;throw Error(provider==='local'?'Ollama’ya ulaşılamadı. Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.':'Bağlantı kurulamadı. İnternet erişimini kontrol edin.')}
+  catch(e){if(e.name==='AbortError')throw e;throw Error(provider==='chatgpt'?'Yaver sunucusuna ulaşılamadı. Biraz sonra tekrar deneyin.':provider==='local'?'Ollama’ya ulaşılamadı. Ollama açık olmalı ve OLLAMA_ORIGINS=https://gokhangeo.github.io ayarlı olmalı.':'Bağlantı kurulamadı. İnternet erişimini kontrol edin.')}
   if(provider==='chatgpt'&&opt.stream){if(!res.ok)throw await failure(res,provider);return res}
   if(!res.ok){if(res.status===401&&provider==='chatgpt'){let c=readChatgpt();if(c){saveChatgpt({client_id:c.client_id,subject:c.subject,email:c.email,id_token:c.id_token});setGpt(readChatgpt())}}
   if(res.status===401&&provider==='google'){sessionStorage.removeItem('megsis.google');setGoogle(null)}throw await failure(res,provider)}
@@ -4399,7 +4401,7 @@ function useBridge(busy,say,allow){
  }
  async function listModels(){
   let out=[]
-  if(provider==='chatgpt'){let d=await request(OAI_API+'/models');out=(d.models||[]).filter(m=>m.visibility==='list').map(m=>({id:m.slug,name:m.display_name||m.slug}))}
+  if(provider==='chatgpt'){let d=await request(OAI_PROXY+'/models');out=(d.models||[]).filter(m=>m.visibility==='list').map(m=>({id:m.slug,name:m.display_name||m.slug}))}
   if(provider==='google'||provider==='gemini'){let d=await request(GEMINI+'/models?pageSize=200');out=(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/^models\/gemini-/.test(m.name)).map(m=>({id:m.name.slice(7),name:m.displayName||m.name.slice(7)}))}
   if(provider==='openai'){let d=await request('https://api.openai.com/v1/models');out=(d.data||[]).map(m=>m.id).filter(id=>/^(gpt-|o\d|chatgpt-)/.test(id)&&!/(audio|realtime|image|tts|transcribe|search|embedding|instruct)/.test(id)).sort().reverse().map(id=>({id,name:id}))}
   if(provider==='claude'){let d=await request('https://api.anthropic.com/v1/models?limit=100');out=(d.data||[]).map(m=>({id:m.id,name:m.display_name||m.id}))}
@@ -4456,7 +4458,7 @@ function useBridge(busy,say,allow){
  }
  async function askModel(prompt,json,signal){
   let text=''
-  if(provider==='chatgpt'){let res=await request(OAI_API+'/responses',{method:'POST',stream:true,body:JSON.stringify({model,store:false,stream:true,input:[{role:'user',content:prompt}]})},signal);text=await chatgptStream(res)}
+  if(provider==='chatgpt'){let res=await request(OAI_PROXY+'/responses',{method:'POST',stream:true,body:JSON.stringify({model,store:false,stream:true,input:[{role:'user',content:prompt}]})},signal);text=await chatgptStream(res)}
   if(provider==='google'||provider==='gemini'){
    let body={contents:[{role:'user',parts:[{text:prompt}]}]};if(json)body.generationConfig={responseMimeType:'application/json'}
    let d=await request(GEMINI+'/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',body:JSON.stringify(body)},signal)
