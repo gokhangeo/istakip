@@ -4219,7 +4219,7 @@ function review(r,id){
  const warn=!clear&&(!best||!!general&&!notes.some(n=>n.same&&(n.evidence||n.direct)))
  const why=warn?'İade sebebine bak':clear?'':'Gerekçe teyit edilmeli.'
  const team=[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))]
- return {id,r,raw,notes,date,agent,team,best:warn?(general||original):(best||original),fallback,warn,why,extra:r._extra,cat:clear?best.cat:0,flag:clear?(best.direct?'Açık gerekçe':'Olası gerekçe'):'İnceleme gerekli',district:r._district||r['ilçe']||'Belirsiz',no:String(r['başvuru no']||'—')}
+ return {id,r,raw,notes,allNotes,date,agent,team,best:warn?(general||original):(best||original),fallback,warn,why,extra:r._extra,cat:clear?best.cat:0,flag:clear?(best.direct?'Açık gerekçe':'Olası gerekçe'):'İnceleme gerekli',district:r._district||r['ilçe']||'Belirsiz',no:String(r['başvuru no']||'—')}
 }
 const groupCounts=(list,fn)=>{let m=new Map();list.forEach(x=>m.set(fn(x),(m.get(fn(x))||0)+1));return [...m].sort((a,b)=>b[1]-a[1])}
 function returnReport(list,chat,scope,mode){
@@ -4545,8 +4545,24 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  }
  say('Tur tamamlandı. Yanıtsız kayıtlar varsa devam edebilirsiniz.')
  })}
+ function fullData(){
+ const day=t=>{let d=Date.parse(t+'T00:00:00');return isNaN(d)?null:d},today=new Date().toISOString().slice(0,10)
+ const per=new Map(),recs=list.map(x=>{
+  const tl=(x.allNotes||[]).filter(n=>/^\d{4}-\d{2}-\d{2}$/.test(n.when)).sort((a,b)=>a.when<b.when?-1:a.when>b.when?1:0)
+  let wait=null
+  for(let i=0;i<tl.length;i++){
+   const end=i+1<tl.length?tl[i+1].when:(x.date&&x.date>=tl[i].when?x.date:today),g=Math.round((day(end)-day(tl[i].when))/864e5)
+   if(g>=0&&tl[i].person){const k=tl[i].person.trim();let v=per.get(k)||{kayit:new Set(),bekleme30:0,enUzun:0,toplam:0,aralik:0};v.kayit.add(x.no);v.aralik++;v.toplam+=g;if(g>=30)v.bekleme30++;if(g>v.enUzun)v.enUzun=g;per.set(k,v)}
+   if(g>=0&&(!wait||g>wait.gun))wait={gun:g,kimde:tl[i].person||'—',baslangic:tl[i].when,bitis:end}
+  }
+  return {x,tl,wait,o:{ilce:x.district,no:x.no,islem:x.r['işlem']||'',personel:x.team,iadeEden:x.agent||'',iadeTarihi:x.date||'',durum:x.flag,konu:codes[x.cat],oneri:x.ai?x.ai.split(' · ')[0]:'',ilkNot:tl[0]?tl[0].when:'',notSayisi:tl.length,enUzunBekleme:wait}}
+ })
+ const kisiler=[...per].map(([k,v])=>({kisi:k,kayit:v.kayit.size,aralik:v.aralik,ortGun:v.aralik?Math.round(v.toplam/v.aralik):0,bekleme30Gun:v.bekleme30,enUzunGun:v.enUzun})).sort((a,b)=>b.bekleme30Gun-a.bekleme30Gun||b.enUzunGun-a.enUzunGun).slice(0,80)
+ const detay=recs.slice().sort((a,b)=>((b.wait&&b.wait.gun)||0)-((a.wait&&a.wait.gun)||0)).slice(0,90).map(r=>({no:r.x.no,notlar:r.tl.slice(-10).map(n=>[n.when,n.person,n.txt.slice(0,150)])}))
+ return {kapsam:scope,kayitlar:recs.map(r=>r.o),kisiBeklemeleri:kisiler,enUzunBekleyenlerinNotlari:detay}
+ }
  function send(){let q=text.trim();if(!q)return
- const prompt='Türkçe yanıtla. Yalnızca verilen iade sayımlarına dayan. Önceki sorularla bağlantı kur, son veri kapsamını esas al. Kişi, sebep veya tarih uydurma. İnceleme gereken kayıtları doğrulanmış gibi sunma. Yetersiz veri varsa hangi filtreyi seçebileceğini söyle. En çok 130 kelime. Veri '+JSON.stringify(digest)+' Önceki konuşma '+JSON.stringify(chat.filter(t=>t.provider===provider).slice(-4).map(t=>[t.q,t.a]))+' Soru '+q
+ const prompt='Sen MEGSİS kadastro iade kayıtlarını inceleyen bir analistsin. Türkçe yanıtla. Aşağıdaki veri, ekranda filtrelenmiş kayıtların tamamıdır: ilçe, başvuru no, görevli personel, iade eden, tarihler, notlar ve kodla hesaplanmış bekleme süreleri. Bekleme = bir not ile sonraki not (son not için iade tarihi) arasındaki sessiz gün sayısıdır ve o aralığı başlatan notu yazan kişiye (kimde) yazılır. Soruyu bu veriye dayanarak doğrudan yanıtla: isim, başvuru no, gün sayısı ver; gerekirse kısa liste kullan. Veride olmayan kişi, tarih veya sebep uydurma. Bekleme süresinin tek başına kasıt veya kusur kanıtı olmadığını gerektiğinde bir cümleyle belirt. Önceki sorularla bağlantı kur. En çok 300 kelime. Veri '+JSON.stringify(fullData())+' Önceki konuşma '+JSON.stringify(chat.filter(t=>t.provider===provider).slice(-4).map(t=>[t.q,t.a]))+' Soru '+q
  job(async signal=>{say('Yanıt bekleniyor…');let a=await askModel(prompt,false,signal);log(prev=>[...prev,{q,a,scope:scope+' · '+name,provider}]);write('');say('')})}
  async function previousFile(ev){
  const f=ev.target.files[0];ev.target.value='';if(!f||!cache)return
@@ -4570,7 +4586,7 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  <input placeholder="Başvuru no, personel, not ara" value={query} onChange={e=>search(e.target.value)}/><label><input type="checkbox" checked={onlyFallback} onChange={ev=>setFallback(ev.target.checked)}/> İade sebebine bak ({rows.filter(x=>x.warn).length})</label><button onClick={()=>{setFallback(false);chooseStaff('');mark('');choose('');select('');search('')}}>Sıfırla</button></div>
  <details><summary>Önceki Excel raporundan önerileri al</summary><input type="file" aria-label="Eski analiz" disabled={!cache||busy} accept=".xlsx" onChange={previousFile}/></details><small>Sarı uyarılarda MEGSİS’teki SHKM Başvuru İade Sebepleri bölümünü kontrol edin. Raporlar filtrelenen tüm satırları ve varsa sohbeti içerir.</small>
  <div className="rvTable"><table><thead><tr>{['İlçe / Başvuru','Görevli Personeller','İade eden','Tespit','Öne çıkan not','Model önerisi'].map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{list.slice(0,limit).map(x=><tr key={x.id} onClick={()=>show(x)}><td><b>{x.district}</b><br/>{x.no}</td><td className="rvStaff">{x.team.length?x.team.map(n=><div key={n}>{n}</div>):'—'}</td><td>{x.agent||'—'}<small>{x.date&&formatToTR(x.date)}</small></td><td><b>{codes[x.cat]}</b><small className={x.warn?"reasonAlert":""}>{x.cat?x.flag:x.why}</small></td><td>{x.best?x.best.txt.slice(0,175)+(x.best.txt.length>175?'…':''):'Kaynak açıklama boş'}<small>{x.best&&x.best.person}</small></td><td>{x.ai||'—'}</td></tr>)}</tbody></table>{!list.length&&<p>Bu seçimde iade kaydı yok.</p>}{limit<list.length&&<button onClick={()=>more(limit+60)}>Daha fazla göster</button>}</div>
- </main><aside>{panel}<div role="status">{msg}</div><p>Notların tamamı cihazda taranır. Seçilen modele standart ipuçları ve sayımlar gider. İsimler, numaralar ve ham notlar otomatik gönderilmez.</p>
+ </main><aside>{panel}<div role="status">{msg}</div><p>Toplu analizde modele yalnız standart ipuçları gider. Yazılı sohbette ise filtrelenen kayıtların personel adları, başvuru numaraları, tarihleri ve notları seçilen modele gönderilir.</p>
  <details><summary>Gönderilecek verileri incele</summary><pre>{JSON.stringify({ozet:digest,ipuclari:targets.slice(0,20).map(source)},null,2)}</pre><small>İlk 20 kayıt örneği. Sohbette sorunuz ve aynı sağlayıcıdaki son dört mesaj çifti de gönderilir.</small></details>
  <label><input disabled={!model||busy} type="checkbox" checked={ok} onChange={e=>allow(e.target.checked)}/> {name} üzerinden {model||'seçilen model'} kullanımını ve yukarıdaki verilerin işlenmesini onaylıyorum. Sorulara kişisel bilgi yazmayın.</label>
  <button className="go" disabled={!model||!cache||!ok||busy||!targets.length} onClick={analyze}>{Object.keys(answers).length?'Kalanlardan devam et':'Notları analiz et'} · {targets.length} kayıt</button>
