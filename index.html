@@ -390,6 +390,7 @@
 .gIslemSub{color:#64748b;font-size:11px;font-weight:400;margin-left:6px}
 .gPick{background:#102940!important;color:white!important;border-color:#102940!important}
 .gIslemGrid strong{text-align:right;color:#9b1c1c;font-size:13.5px;white-space:nowrap}.gIslemGrid strong small{display:none}
+.gUnit{padding:7px 10px;border-radius:9px;border:1px solid #cfdde6;font-weight:600;color:#16324b;background:white}
 .gSort{cursor:pointer;user-select:none;white-space:nowrap}.gSort:hover{color:#0f9f94}.gSort i{font-style:normal;color:#94a3b8;font-size:11px}
 .gRaw{white-space:pre-line;max-height:110px;overflow:auto;min-width:260px;font-size:12.5px;line-height:1.35}
 .gPer{display:block;line-height:1.35}.gDurum{font-weight:600;color:#16324b;margin-right:6px}.gIade{display:inline-block;background:#dc2626;color:white;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin:0 0 3px}.gZemin{max-width:240px}
@@ -4326,6 +4327,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  <div className="geoHead"><div><h3>{city?city+' · ':''}{gData?(focusNames.length?(focusNames.length>2?focusNames.length+' ilçe':focus)+' · ':'')+topic:specialModes.includes(sortField)?getWarningFilterLabel(sortField,threshold):'İlçe yoğunluğu'}</h3><span>{gData?(focusNames.length?focus+' · bekleyen iş':'Bekleyen iş'):title} <strong key={gData?jobs.length+'g':records.length}>{fmt(gData?(focusNames.length?gData.rows.filter(j=>focusNames.includes(j.n)).length:gData.rows.length):records.length)}</strong></span></div>
  <div>{scope.length!==1&&<select aria-label="Harita ili" value={city} onChange={e=>{pick([]);if(cities.length)pickProvince([e.target.value]);else set(e.target.value)}}><option disabled value="">İl seçin</option>{(scope.length?scope:cityKeys).map(c=><option key={c}>{c}</option>)}</select>}
  {city&&<button onClick={()=>pick([])} disabled={!chosen.length}>Tüm ilçeler</button>}
+ {city&&Object.entries(unitGroups).some(([,ds])=>ds.some(n=>catalog.has(n)))&&<select className="gUnit" aria-label="Birim seç" value={Object.keys(unitGroups).find(g=>{const ks=unitGroups[g].flatMap(n=>[...(catalog.get(n)||[])]);return ks.length&&ks.length===chosen.length&&ks.every(k=>chosen.includes(k))})||''} onChange={e=>{const g=e.target.value;pick(g?unitGroups[g].flatMap(n=>[...(catalog.get(n)||[])]):[])}}><option value="">Birim seç</option>{Object.entries(unitGroups).filter(([,ds])=>ds.some(n=>catalog.has(n))).map(([g])=><option key={g} value={g}>{g}</option>)}</select>}
  {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,recs,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff).filter(([n])=>!hid(n)),palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff.filter(([n])=>!hid(n))),total:gData.rows.length})}>JPEG indir ↓</button>}
  {city&&(gData||dRows.length>0)&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(!m)return;const src=(gData?gData.rows:dRows.map(j=>({...j,d:j.d==null?0:j.d,t:j.t==null?0:j.t,dn:j.d==null}))).filter(islemMatch);delayReport(city,gmode,{by:new Map(),rows:src},focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff),palette,shades},new Map(gStaff),m,picked,islemTxt,topic)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option><option value="secili" disabled={!picked.length}>Seçili personel ({picked.length})</option></select>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
@@ -4459,20 +4461,20 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&r&&r._tot){doc.setFontSize(9.5);doc.setTextColor(155,28,28);const cx=d.cell.x+d.cell.width/2,cy=d.cell.y+d.cell.height/2+1.2;doc.text(r.content,cx,cy,{align:'center'});doc.text(r.content,cx+.18,cy,{align:'center'});doc.text(r.content,cx,cy+.12,{align:'center'});doc.setFontSize(7.6)}if(d.section==='body'&&r&&r._bar){let x=d.cell.x+2;const W2=d.cell.width-4,y=d.cell.y+d.cell.height/2-1.3;doc.setFillColor(237,243,246);doc.rect(x,y,W2,2.6,'F');r._bar.forEach((q,i)=>{const ww=W2*q/r._mx;if(ww>0){doc.setFillColor(...hex(tierColors[i]));doc.rect(x,y,ww,2.6,'F');x+=ww}})}}})
  }
  const withIlce=mode!=='birim'||unitsOf(names).some(u=>u.ds.length>1)
- const headJobs=withIlce?['Fen Kayıt No','Başvuru No','İlçe','İşlem','Fen kayıt','Son not','Başvuru durumu','Bekleme']:['Fen Kayıt No','Başvuru No','İşlem','Zemin','Fen kayıt','Son not','Başvuru durumu','Bekleme']
- const widths=withIlce?[20,24,24,40,20,95,35,23]:[20,24,40,34,20,85,35,23]
- const jobRow=j=>{const note=j.note?j.note.txt.slice(0,260)+(j.note.when?'\n'+j.note.when+(j.note.person?' · '+j.note.person:''):''):'—';const z=String(j.zemin||'').replace(/\s+/g,' ').slice(0,70)||'—'
-  return [{content:j.no,_t:j.t},j.bno||'—',withIlce?j.n:j.islem||'—',withIlce?j.islem||'—':z,j.fk||'—',note,j.durum||'—',j.dn?'—':{content:j.d+' gün',_d:j.t}]}
+ const headJobs=withIlce?['Fen Kayıt No','Başvuru No','İlçe','İşlem','Fen kayıt','Diğer görevli','Son not','Başvuru durumu','Bekleme']:['Fen Kayıt No','Başvuru No','İşlem','Zemin','Fen kayıt','Diğer görevli','Son not','Başvuru durumu','Bekleme']
+ const widths=withIlce?[21,21,20,36,18,30,78,33,23]:[21,21,36,30,18,30,69,33,23]
+ const jobRow=(j,me)=>{const others=j.team.filter(x=>x!==me);const note=j.note?j.note.txt.slice(0,260)+(j.note.when?'\n'+j.note.when+(j.note.person?' · '+j.note.person:''):''):'—';const z=String(j.zemin||'').replace(/\s+/g,' ').slice(0,70)||'—'
+  return [{content:j.no,_t:j.t},j.bno||'—',withIlce?j.n:j.islem||'—',withIlce?j.islem||'—':z,j.fk||'—',others.length?others.join('\n'):'—',note,j.durum||'—',j.dn?'—':{content:j.d+' gün',_d:j.t}]}
  // MEGSİS raporlamadaki gibi: her kişi bandı kendi tablosuyla; sayfada band + başlık + en az bir satır sığmıyorsa yeni sayfadan başlar.
  function jobTable(groups,title,total,startY){
   let y=startY
-  groups.forEach(([label,color,items])=>{
+  groups.forEach(([label,color,items,me])=>{
    if(y>H-42){doc.addPage();header(title+' (devam)',modeName+'  ·  '+date,total);y=26}
    doc.setFillColor(...color);doc.rect(8,y,W-16,7.5,'F');doc.setFontSize(8.6);doc.setTextColor(255,255,255);doc.text(label,11,y+5.1,{maxWidth:W-24})
    const startPage=doc.internal.getNumberOfPages()
-   doc.autoTable({...base,startY:y+7.5,margin:{left:8,right:8,top:24,bottom:14},head:[headJobs],body:items.slice().sort((a,b)=>b.d-a.d).map(jobRow),theme:'striped',rowPageBreak:'avoid',alternateRowStyles:{fillColor:[248,250,252]},
-    headStyles:{...base.headStyles,fillColor:[155,44,44]},columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,i===7?{cellWidth,halign:'center'}:{cellWidth}])),
-    didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===6&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fillColor=[254,202,202];d.cell.styles.textColor=[153,27,27]}if(d.section==='body'&&r&&r._d!=null){d.cell.styles.fillColor=light[r._d];d.cell.styles.textColor=dark[r._d]}if(d.section==='body'&&d.column.index===0&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
+   doc.autoTable({...base,startY:y+7.5,margin:{left:8,right:8,top:24,bottom:14},head:[headJobs],body:items.slice().sort((a,b)=>b.d-a.d).map(j=>jobRow(j,me)),theme:'striped',rowPageBreak:'avoid',alternateRowStyles:{fillColor:[248,250,252]},
+    headStyles:{...base.headStyles,fillColor:[155,44,44]},columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,i===8?{cellWidth,halign:'center'}:i===5?{cellWidth,textColor:[29,78,140]}:{cellWidth}])),
+    didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===7&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fillColor=[254,202,202];d.cell.styles.textColor=[153,27,27]}if(d.section==='body'&&r&&r._d!=null){d.cell.styles.fillColor=light[r._d];d.cell.styles.textColor=dark[r._d]}if(d.section==='body'&&d.column.index===0&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
     didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}},
     didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==startPage)header(title+' (devam)',modeName+'  ·  '+date,total)}})
    y=doc.lastAutoTable.finalY+5
@@ -4487,7 +4489,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
    doc.addPage();header(title,'Birim bazlı  ·  '+(u.ds.length>1?u.ds.join(', ')+'  ·  ':'')+'personel bazında iş listesi  ·  '+date,v.c)
    try{doc.addImage(miniMap(city,u.ds,'#e05a3c',u.name),'PNG',8,23,42,42)}catch(e){}
    kpis(v,st.length,54,24);staffTable(st,45,54)
-   const groups=st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items])
+   const groups=st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items,p])
    const none=js.filter(j=>!j.team.length);if(none.length)groups.push(['Personel atanmamış   ·   '+none.length+' iş',[100,116,139],none])
    jobTable(groups,title,v.c,Math.max(doc.lastAutoTable.finalY+5,70))
   })
@@ -4497,7 +4499,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
   const js=[...new Set(st.flatMap(([,s])=>s.items))],v=sumOf(js),title=place+' · '+modeName+' · '+tl
   doc.addPage();header(title,modeName+'  ·  '+st.length+' kişi  ·  '+date,v.c)
   kpis(v,st.length,8,24);staffTable(st,45)
-  jobTable(st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+[...s.ilce].join(', ')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items]),title,v.c,doc.lastAutoTable.finalY+6)
+  jobTable(st.map(([p,s])=>[p+(isEng(p)?' (Müh.)':'')+'   ·   '+[...s.ilce].join(', ')+'   ·   '+s.c+' iş   ·   en eski '+s.old+' gün',isEng(p)?[29,78,216]:[11,107,101],s.items,p]),title,v.c,doc.lastAutoTable.finalY+6)
  }
  const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('Liberation','normal');doc.setFontSize(7.5);doc.setTextColor(107,129,147);doc.text('MEGSİS   •   '+place+'   •   '+modeName+'   •   '+tl+(islemLabel?'   •   '+islemLabel:'')+'   •   '+date,8,H-6,{maxWidth:W-40});doc.text('Sayfa '+i+' / '+total,W-8,H-6,{align:'right'})}
  doc.save(place.replace(/[^\wçğıöşüÇĞİÖŞÜ]+/g,'-')+'-'+modeName.replace(/\s+/g,'-')+'-'+thr+'-gun-'+new Date().toLocaleDateString('sv-SE')+'.pdf')
