@@ -372,6 +372,9 @@
 .gIslemGrid button:hover,.gIslemGrid button.active{background:#fff4ef}
 .gIslemName{display:flex;gap:8px;align-items:center;line-height:1.25}.gIslemName i{flex:none;width:22px;height:22px;border-radius:50%;background:#102940;color:white;font:700 11px/22px 'Segoe UI',sans-serif;text-align:center;font-style:normal}
 .gIslemBar{display:flex;height:16px;border-radius:9px;background:#edf3f6;overflow:hidden}.gIslemBar em{display:block;height:100%;color:#3b2a00;font:700 10.5px/16px 'Segoe UI',sans-serif;text-align:center;font-style:normal;transition:width .45s}
+.gIslemSub{display:block;color:#64748b;font-size:11.5px;font-weight:400;margin-left:6px}
+.gIslemName{flex-wrap:wrap}
+.gPick{background:#102940!important;color:white!important;border-color:#102940!important}
 .gIslemGrid strong{text-align:right;color:#9b1c1c;font-size:16px}.gIslemGrid strong small{display:block;color:#64748b;font-size:11px;font-weight:600}
 .gAlert{display:inline-block;background:#fecaca;color:#991b1b;font-weight:700;border-radius:6px;padding:1px 7px;margin:0 6px 3px 0;font-size:12px}
 .gDay{display:inline-block;border-radius:14px;padding:3px 10px;font-weight:700;white-space:nowrap}
@@ -4186,6 +4189,11 @@ const tierOf=d=>d>30?2:d>15?1:0
 const unitGroups={'Merkez İlçeler':['Akdeniz','Mezitli','Yenişehir','Toroslar'],'Tarsus-Çamlıyayla':['Tarsus','Çamlıyayla'],'Silifke-Aydıncık-Gülnar':['Silifke','Aydıncık','Gülnar'],'Anamur-Bozyazı':['Anamur','Bozyazı']}
 // Seçili ilçeleri diğer birim raporlarındaki gibi birleştirir (ör. Tarsus + Çamlıyayla = Tarsus-Çamlıyayla).
 function unitsOf(names){const left=new Set(names),out=[];Object.entries(unitGroups).forEach(([g,ds])=>{const hit=ds.filter(d=>left.has(d));if(!hit.length)return;hit.forEach(d=>left.delete(d));out.push({name:hit.length===1?hit[0]:hit.length===ds.length?g:hit.join('-'),ds:hit})});[...left].forEach(d=>out.push({name:d,ds:[d]}));return out}
+// İşlem türü sayıları; 3 ve altındaki türler "Diğer işler" altında toplanır.
+function groupIslem(items){const m=new Map();items.forEach(([k0,t,d])=>{const k=k0||'Belirtilmemiş';let v=m.get(k)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);m.set(k,v)})
+ const all=[...m].sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr')),small=all.filter(([,v])=>v.c<=3)
+ if(small.length<2)return all;const o={c:0,t:[0,0,0],old:0,members:small.map(x=>x[0])};small.forEach(([,v])=>{o.c+=v.c;v.t.forEach((q,i)=>o.t[i]+=q);o.old=Math.max(o.old,v.old)})
+ return [...all.filter(([,v])=>v.c>3),['Diğer işler',o]]}
 const alertStatus=t=>{const x=String(t||'').toLocaleLowerCase('tr');return x.includes('eksiklik tamamland')||(x.includes('ilgili')&&x.includes('verildi'))}
 function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*\(([^()\n]{1,110})\)/g,m,last=0,out=null
  while((m=re.exec(raw))){let t=raw.slice(last,m.index).replace(/^\s*[-•]+\s*/,'').trim();if(t)out={txt:t,when:m[1],person:m[2]};last=re.lastIndex}
@@ -4194,7 +4202,7 @@ function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})
 function rawOf(r,t0){let raw=String(r.basvuruAciklama||t0['başvuru açıklama']||'').trim();if(!raw||raw==='-')raw=String(t0._extra||'').trim();return raw}
 function stackBar(t,max,h){return <span className="gStack" style={{height:h||8}}>{t.map((v,i)=>v>0&&<em key={i} title={tierNames[i]+': '+v} style={{width:(v*100/max)+'%',background:tierColors[i]}}/>)}</span>}
 function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField}){
- const [manual,set]=useState(''),[expanded,expand]=useState(false),[gmode,setG]=useState(0),[who,setWho]=useState(''),[lim,setLim]=useState(300),[openJob,setOpen]=useState(null),[islemF,setIslemF]=useState('')
+ const [manual,set]=useState(''),[expanded,expand]=useState(false),[gmode,setG]=useState(0),[picked,setPicked]=useState([]),[pickOpen,setPickOpen]=useState(false),[lim,setLim]=useState(300),[openJob,setOpen]=useState(null),[islemF,setIslemF]=useState('')
  const cities=useMemo(()=>[...new Set(data.map(r=>geoCity(r._province)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')),[data])
  const scope=provinces.length?provinces.map(geoCity).filter(Boolean):cities
  const city=scope.length===1?scope[0]:scope.length?'':manual
@@ -4210,7 +4218,7 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  },[city,data])
  // Gecikme görünümü: Uyarı tablosundaki satırlar (bekleme günü) ilçe ilçe.
  const waitingMode=!specialModes.includes(sortField),canDelay=(warnings||[]).some(r=>typeof r.beklemeSuresi==='number')
- const gData=useMemo(()=>{if(!gmode||!city)return null;const by=new Map(),rows=[]
+ const gBase=useMemo(()=>{if(!gmode||!city)return null;const by=new Map(),rows=[]
   ;(warnings||[]).forEach((r,i)=>{const d=r.beklemeSuresi;if(typeof d!=='number'||d<gmode)return
    const t0=r.rawTask||{},prov=t0._province||r.il;if(prov&&geoCity(prov)!==city)return
    const n=resolveDistrict(city,t0._district||r.ilce,t0['kurum ad']);if(!n)return
@@ -4218,12 +4226,18 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    rows.push({id:i,n,d,t,team,no:String(r.fenKayitNo||'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):'',durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})
    let v=by.get(n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);by.set(n,v)})
   rows.sort((a,b)=>b.d-a.d);return {by,rows}},[gmode,warnings,city])
+ // Çoktan seçmeli personel: harita, sayılar, işlem grafiği, liste ve PDF seçilen kişilere göre güncellenir.
+ const pickedKey=picked.join('|'),inPicked=names=>names.some(p=>picked.includes(p))
+ const gData=useMemo(()=>{if(!gBase||!picked.length)return gBase;const by=new Map(),rows=gBase.rows.filter(j=>inPicked(j.team))
+  rows.forEach(j=>{let v=by.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by.set(j.n,v)});return {by,rows}},[gBase,pickedKey])
+ const recs=useMemo(()=>picked.length?records.filter(r=>inPicked(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))):records,[records,pickedKey])
+ useEffect(()=>{if(!waitingMode||!canDelay||!setThreshold)return;const t=threshold>0?threshold:0;if(t!==gmode){setG(t);setIslemF('');setLim(300);setOpen(null)}},[threshold])
  const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n))
- function chooseG(t){setG(t);setWho('');setIslemF('');setLim(300);setOpen(null);if(t&&waitingMode&&setThreshold&&threshold!==t)setThreshold(t)}
+ function chooseG(t){setG(t);setIslemF('');setLim(300);setOpen(null);if(waitingMode&&setThreshold&&threshold!==t)setThreshold(t)}
  const counts=new Map(layout.map(t=>[t.n,0]))
  let unknown=0
  if(city&&gData){layout.forEach(t=>counts.set(t.n,(gData.by.get(t.n)||{c:0}).c))}
- else if(city)records.forEach(r=>{
+ else if(city)recs.forEach(r=>{
  let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad'])
  if(n)counts.set(n,counts.get(n)+1);else unknown++
  })
@@ -4241,12 +4255,18 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
   const w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.1;return {x0,y0,w,h,pad,cx:x0+w/2,cy:y0+h/2,size:Math.max(w,h),parts}},[city,focusKey])
  const palette=['#0f9f94','#4f6bed','#f2994a','#e5484d','#12b76a','#8e5cf7','#e0499b','#0ba5ec','#f79009','#6172f3','#15b79e','#d444f1']
  const shades=['#1fae9d','#4f8fe8','#f2a65a','#9b7bea','#e0699b','#16b3d6','#7fbf4d','#e5786d','#5cc6b4','#c98be6','#58a6ff','#e3b341']
- const gStaff=useMemo(()=>{if(!gData)return [];const m=new Map()
-  gData.rows.forEach(j=>{if(focusNames.length&&!focusNames.includes(j.n))return;j.team.forEach(p=>{let v=m.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(p,v)})})
-  return [...m].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)},[gData,focusKey])
+ const gStaff=useMemo(()=>{if(!gBase)return [];const m=new Map()
+  gBase.rows.forEach(j=>{if(focusNames.length&&!focusNames.includes(j.n))return;j.team.forEach(p=>{let v=m.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(p,v)})})
+  return [...m].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)},[gBase,focusKey])
  const scopeJobs=gData?gData.rows.filter(j=>!focusNames.length||focusNames.includes(j.n)):[]
- const islemStats=useMemo(()=>{const m=new Map();scopeJobs.forEach(j=>{const k=j.islem||'Belirtilmemiş';let v=m.get(k)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(k,v)});return [...m].sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr'))},[gData,focusKey])
- const jobs=scopeJobs.filter(j=>(!who||j.team.includes(who))&&(!islemF||(j.islem||'Belirtilmemiş')===islemF))
+ const islemStats=useMemo(()=>{const items=[]
+  if(gData)scopeJobs.forEach(j=>items.push([j.islem,j.t,j.d]))
+  else if(city)recs.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;items.push([r['işlem'],0,0])})
+  return groupIslem(items)},[gData,recs,focusKey,city])
+ const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(j.islem||'Belirtilmemiş'):(j.islem||'Belirtilmemiş')===islemF)
+ const jobs=scopeJobs.filter(islemMatch)
+ const staffOptions=useMemo(()=>{if(gBase)return gStaff.map(([n])=>n);const m=new Set();records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(focusNames.length&&!focusNames.includes(n))return;parsePersonnelWithStatus(r['görevli personel']).forEach(p=>p.name&&m.add(p.name))});return [...m].sort((a,b)=>a.localeCompare(b,'tr'))},[gBase,gStaff,records,focusKey,city])
+ const togglePick=n=>{setPicked(picked.includes(n)?picked.filter(x=>x!==n):[...picked,n]);setLim(300)}
  const staff=useMemo(()=>{if(!focusNames.length)return [];const m=new Map()
   records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!focusNames.includes(n))return
    ;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].forEach(p=>m.set(p,(m.get(p)||0)+1))})
@@ -4261,11 +4281,11 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  <div className="geoHead"><div><h3>{city?city+' · ':''}{gData?(focusNames.length?(focusNames.length>2?focusNames.length+' ilçe':focus)+' · ':'')+gmode+'+ gün bekleyen işler':'İlçe yoğunluğu'}</h3><span>{gData?(focusNames.length?focus+' · bekleyen iş':'Bekleyen iş'):title} <strong key={gData?jobs.length+'g':records.length}>{fmt(gData?(focusNames.length?gData.rows.filter(j=>focusNames.includes(j.n)).length:gData.rows.length):records.length)}</strong></span></div>
  <div>{scope.length!==1&&<select aria-label="Harita ili" value={city} onChange={e=>{pick([]);if(cities.length)pickProvince([e.target.value]);else set(e.target.value)}}><option disabled value="">İl seçin</option>{(scope.length?scope:cityKeys).map(c=><option key={c}>{c}</option>)}</select>}
  {city&&<button onClick={()=>pick([])} disabled={!chosen.length}>Tüm ilçeler</button>}
- {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff).filter(([n])=>!hid(n)),palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff.filter(([n])=>!hid(n))),total:gData.rows.length})}>JPEG indir ↓</button>}
- {city&&gData&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(m)delayReport(city,gmode,gData,focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:gStaff.map(([n,v])=>[n,v.c]),palette,shades},new Map(gStaff),m)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option>{gStaff.filter(([n])=>!hid(n)).length>0&&<optgroup label={(focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):city)+' · seçili personel'}>{gStaff.filter(([n])=>!hid(n)).map(([n,v])=><option key={n} value={'kisi:'+n}>{n} ({v.c})</option>)}</optgroup>}</select>}
+ {city&&<button className="jpeg" onClick={()=>saveDistrict(city,title,recs,layout,counts,unknown,colors,high,fmt,selected,box&&{names:focusNames,box,staff:(gData?gStaff.map(([n,v])=>[n,v.c]):staff).filter(([n])=>!hid(n)),palette,shades},gData&&{thr:gmode,by:gData.by,staff:new Map(gStaff.filter(([n])=>!hid(n))),total:gData.rows.length})}>JPEG indir ↓</button>}
+ {city&&gData&&<select className="gPdf" value="" aria-label="PDF rapor" onChange={e=>{const m=e.target.value;if(m)delayReport(city,gmode,gData,focusNames,layout,counts,colors,high,fmt,box&&{names:focusNames,box,staff:gStaff.map(([n,v])=>[n,v.c]),palette,shades},new Map(gStaff),m,picked)}}><option value="">PDF rapor ↓</option><option value="birim">Birim bazlı</option><option value="muh">Mühendis bazlı</option><option value="tek">Tekniker bazlı</option><option value="tum">Tüm personel</option><option value="secili" disabled={!picked.length}>Seçili personel ({picked.length})</option></select>}
  {city&&<button onClick={toggle}>{expanded?'Tam ekrandan çık':'Tam ekran ↗'}</button>}
  <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
- {city&&canDelay&&<div className="gChips">{[[0,'Yoğunluk'],[5,'5+ gün'],[15,'15+ gün'],[30,'30+ gün']].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}{gData&&<span className="gLegend">{tierNames.map((n,i)=><span key={n}><i style={{background:tierColors[i]}}/>{n}</span>)}</span>}</div>}
+ {city&&<div className="gChips">{canDelay&&[[0,'Yoğunluk'],[5,'5+ gün'],[15,'15+ gün'],[30,'30+ gün'],...([0,5,15,30].includes(gmode)?[]:[[gmode,gmode+'+ gün']])].map(([t,l])=><button key={t} className={gmode===t?'on'+(t?' red':''):''} onClick={()=>chooseG(t)}>{l}</button>)}<button className="gPick" onClick={()=>setPickOpen(true)}>{picked.length?picked.length+' personel seçili':'Personel seç'}</button>{picked.length>0&&<button onClick={()=>setPicked([])}>Seçimi temizle ×</button>}{gData&&<span className="gLegend">{tierNames.map((n,i)=><span key={n}><i style={{background:tierColors[i]}}/>{n}</span>)}</span>}</div>}
  {!city?<p>{cities.length?'Raporda birden çok il var. Haritasını görmek istediğiniz ili seçin.':'İl bilgisi bulunamadı. Harita için il seçin.'}</p>:
  <React.Fragment>{gData&&<div className="gKpis">{(()=>{const t=[0,0,0];let old=0,al=0;const ppl=new Set();scopeJobs.forEach(j=>{t[j.t]++;old=Math.max(old,j.d);if(alertStatus(j.durum))al++;j.team.forEach(p=>ppl.add(p))});return [['Bekleyen iş',scopeJobs.length,'#16324b'],['5–15 gün',t[0],tierColors[0]],['16–30 gün',t[1],tierColors[1]],['30+ gün',t[2],tierColors[2]],['En eski',old+' gün','#9b1c1c'],['Personel',ppl.size,'#16324b'],['Eksiklik tamamlandı · İlgilisine verildi',al,'#dc2626']].map(([a,b,c])=><div key={a} style={{borderLeftColor:c}}><span>{a}</span><b style={{color:a==='En eski'||a.startsWith('Eksiklik')?c:'#16324b'}}>{b}</b></div>)})()}</div>}<div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" key={focusKey} viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={focus+' haritası'} style={{fontSize:box.size/(focusNames.length>1?22:14)+'px'}}>
  {focusNames.map((n,i)=><path d={atlas[city][n][0]} key={n} className="focusShape" style={{fill:gData?(counts.get(n)?heatColors[Math.max(2,Math.ceil(counts.get(n)*5/high)-1)]:'#c9d6df'):shades[i%shades.length]}} vectorEffect="non-scaling-stroke" role="button" aria-label={n} onClick={()=>click(n)}><title>{n+' ('+fmt(counts.get(n)||0)+')'}</title></path>)}
@@ -4275,17 +4295,24 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  {layout.map(({n,a,b,x,y})=>counts.get(n)>0&&Math.hypot(x-a,y-b)>13&&<line key={n} x1={x} y1={y} x2={a} y2={b}/>)}
  {layout.filter(({n})=>counts.get(n)>0).map(({n,a,b,label})=><g key={n} onClick={()=>click(n)} transform={'translate('+a+' '+b+')'}><text textAnchor="middle" y="-2">{label}</text><text textAnchor="middle" y="15" key={counts.get(n)} className={'districtNumber'+(gData?' gNum':'')}>{gData?(counts.get(n)?fmt(counts.get(n))+' iş · '+gData.by.get(n).old+' g':'—'):'('+fmt(counts.get(n))+')'}</text></g>)}
  </svg>}</div>
- {focusNames.length&&gData?<div className="geoList geoStaff"><div>{focusNames.length>2?focusNames.length+' ilçe':focus} · Personel <span>İş · en eski</span></div>{gStaff.map(([n,v])=>{const eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n)),mx=Math.max(1,...gStaff.map(x=>x[1].c));return <button className={'staffRow gRow'+(who===n?' active':'')} key={n} onClick={()=>{setWho(who===n?'':n);setLim(300)}} title="Tıklayınca iş listesi bu kişiye süzülür"><b>{n}{eng&&<small>Müh.</small>}</b>{stackBar(v.t,mx)}<strong>{fmt(v.c)}<em className="gOld">{v.old} g</em></strong></button>})}{!gStaff.length&&<p>Bu seçimde bekleyen iş yok.</p>}</div>:focusNames.length?<div className="geoList geoStaff"><div>{focusNames.length>2?focusNames.length+' ilçe':focus} · Personel <span>İşlem sayısı</span></div>{staff.map(([n,v],i)=>{const c=palette[i%palette.length],eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n));return <div className="staffRow" key={n}><b><i style={{background:c}}/>{n}{eng&&<small>Müh.</small>}</b><span className="bar"><em style={{width:(v*100/staffHigh)+'%',background:c}}/></span><strong style={{color:c}}>{fmt(v)}</strong></div>})}{!staff.length&&<p>Bu ilçede personel bilgisi olan kayıt yok.</p>}</div>:
+ {focusNames.length&&gData?<div className="geoList geoStaff"><div>{focusNames.length>2?focusNames.length+' ilçe':focus} · Personel <span>İş · en eski</span></div>{gStaff.map(([n,v])=>{const eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n)),mx=Math.max(1,...gStaff.map(x=>x[1].c));return <button className={'staffRow gRow'+(picked.includes(n)?' active':'')} key={n} onClick={()=>togglePick(n)} title="Tıklayınca seçime eklenir / çıkarılır"><b>{n}{eng&&<small>Müh.</small>}</b>{stackBar(v.t,mx)}<strong>{fmt(v.c)}<em className="gOld">{v.old} g</em></strong></button>})}{!gStaff.length&&<p>Bu seçimde bekleyen iş yok.</p>}</div>:focusNames.length?<div className="geoList geoStaff"><div>{focusNames.length>2?focusNames.length+' ilçe':focus} · Personel <span>İşlem sayısı</span></div>{staff.map(([n,v],i)=>{const c=palette[i%palette.length],eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n));return <div className="staffRow" key={n}><b><i style={{background:c}}/>{n}{eng&&<small>Müh.</small>}</b><span className="bar"><em style={{width:(v*100/staffHigh)+'%',background:c}}/></span><strong style={{color:c}}>{fmt(v)}</strong></div>})}{!staff.length&&<p>Bu ilçede personel bilgisi olan kayıt yok.</p>}</div>:
  gData?<div className="geoList"><div>İlçe <span>İş · en eski</span></div>{[...counts].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).map(([n,v])=>{const g=gData.by.get(n)||{t:[0,0,0],old:0};return <button key={n} disabled={!catalog.has(n)} className={'gRow'+(selected(n)?' active':'')} onClick={()=>click(n)}><b>{n}</b>{stackBar(g.t,high)}<strong>{fmt(v)}<em className="gOld">{v?g.old+' g':''}</em></strong></button>})}</div>:<div className="geoList"><div>İlçe <span>İşlem sayısı</span></div>{[...counts].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).map(([n,v])=><button key={n} disabled={!catalog.has(n)} className={selected(n)?'active':''} onClick={()=>click(n)}><b>{n}</b><i><em style={{width:(v*100/high)+'%'}}/></i><strong>{fmt(v)}</strong></button>)}{unknown>0&&<div>İlçesi eşleşmeyen <span>{fmt(unknown)}</span></div>}</div>}
  </div>
- {gData&&islemStats.length>0&&<div className="gIslem"><div className="gJobsHead"><b>{focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):city} · işlem türlerine göre bekleyen işler</b><span>{islemStats.length} işlem türü · çubuğa tıklayınca liste süzülür{islemF&&<button onClick={()=>setIslemF('')}>İşlem süzgecini kaldır ×</button>}</span></div>
- <div className="gIslemGrid">{islemStats.map(([k,v],i)=>{const mx=islemStats[0][1].c;return <button key={k} className={islemF===k?'active':''} onClick={()=>setIslemF(islemF===k?'':k)}><span className="gIslemName"><i>{i+1}</i>{k}</span><span className="gIslemBar">{v.t.map((q,ti)=>q>0&&<em key={ti} style={{width:(q*100/mx)+'%',background:tierColors[ti]}}>{q*100/mx>9?q:''}</em>)}</span><strong>{v.c}<small>{v.old} g</small></strong></button>})}</div></div>}
- {gData&&<div className="gJobs"><div className="gJobsHead"><b>{focusNames.length?focus:city} · {gmode}+ gün bekleyen işler{who?' · '+who:''}{islemF?' · '+islemF:''}</b><span>{fmt(jobs.length)} iş{who&&<button onClick={()=>setWho('')}>Kişi süzgecini kaldır ×</button>}</span></div>
+ {city&&islemStats.length>0&&<div className="gIslem"><div className="gJobsHead"><b>{focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):city} · işlem türlerine göre {gData?'bekleyen işler':'işlem sayıları'}</b><span>{islemStats.length} grup{gData?' · çubuğa tıklayınca liste süzülür':''}{islemF&&<button onClick={()=>setIslemF('')}>İşlem süzgecini kaldır ×</button>}</span></div>
+ <div className="gIslemGrid">{islemStats.map(([k,v],i)=>{const mx=Math.max(...islemStats.map(x=>x[1].c));return <button key={k} className={islemF===k?'active':''} onClick={()=>gData&&setIslemF(islemF===k?'':k)} title={v.members?v.members.map(x=>x).join('\n'):k}><span className="gIslemName"><i>{v.members?'+':i+1}</i>{k}{v.members&&<small className="gIslemSub">{v.members.length} tür, her biri 3 veya daha az</small>}</span><span className="gIslemBar">{gData?v.t.map((q,ti)=>q>0&&<em key={ti} style={{width:(q*100/mx)+'%',background:tierColors[ti]}}>{q*100/mx>9?q:''}</em>):<em style={{width:(v.c*100/mx)+'%',background:palette[i%palette.length],color:'white'}}>{v.c*100/mx>9?v.c:''}</em>}</span><strong>{fmt(v.c)}{gData&&<small>{v.old} g</small>}</strong></button>})}</div></div>}
+ {gData&&<div className="gJobs"><div className="gJobsHead"><b>{focusNames.length?focus:city} · {gmode}+ gün bekleyen işler{picked.length?' · '+(picked.length>2?picked.length+' personel':picked.join(', ')):''}{islemF?' · '+islemF:''}</b><span>{fmt(jobs.length)} iş{picked.length>0&&<button onClick={()=>setPicked([])}>Personel seçimini kaldır ×</button>}</span></div>
  <div className="gScroll"><table><thead><tr><th>Fen Kayıt / Başvuru</th><th>İlçe</th><th>Personel</th><th>İşlem</th><th>Fen kayıt</th><th>Son durum</th><th>Gün</th></tr></thead><tbody>
  {jobs.slice(0,lim).map(j=><React.Fragment key={j.id}><tr onClick={()=>setOpen(openJob===j.id?null:j.id)} className={openJob===j.id?'open':''}><td style={{borderLeft:'6px solid '+tierColors[j.t]}}><b>{j.no}</b>{j.bno&&<small>{j.bno}</small>}</td><td>{j.n}</td><td>{j.team.join(', ')||'—'}</td><td>{j.islem}</td><td>{j.fk||'—'}</td><td className="gNote">{alertStatus(j.durum)&&<span className="gAlert">{j.durum}</span>}{j.note?j.note.txt.slice(0,90)+(j.note.txt.length>90?'…':''):j.durum}{j.note&&j.note.when&&<small>{j.note.when} · {j.note.person}</small>}</td><td><span className="gDay" style={{background:tierColors[j.t]+'33',color:j.t===2?'#9b1c1c':'#8a4b10'}}>{j.d} g</span></td></tr>
  {openJob===j.id&&<tr className="gDetail"><td colSpan="7"><b>Başvuru durumu:</b> {j.durum||'—'}<br/>{j.raw||'Açıklama yok'}</td></tr>}</React.Fragment>)}
  </tbody></table>{!jobs.length&&<p>Bu seçimde bekleyen iş yok.</p>}{lim<jobs.length&&<button className="gMore" onClick={()=>setLim(lim+200)}>Daha fazla göster ({fmt(jobs.length-lim)})</button>}</div></div>}
  </React.Fragment>}
+ {pickOpen&&<div className="modal-overlay" onClick={()=>setPickOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}>
+  <div className="modal-header"><h3>Harita · Personel Seç</h3><button className="close-btn" onClick={()=>setPickOpen(false)}>×</button></div>
+  <div className="modal-content"><div className="filter-list"><div className="filter-item"><label><input type="checkbox" checked={staffOptions.length>0&&staffOptions.every(n=>picked.includes(n))} onChange={e=>setPicked(e.target.checked?staffOptions.slice():[])}/><b>Tümünü Seç/Bırak</b></label></div>
+  {staffOptions.map(n=>{const eng=!!(window.megsisIsEngineer&&window.megsisIsEngineer(n)),st=gStaff.find(x=>x[0]===n);return <div className="filter-item" key={n}><label style={{color:eng?'red':'inherit'}}><input type="checkbox" checked={picked.includes(n)} onChange={()=>togglePick(n)}/> {n} {eng?'(Müh.)':''}{st?' · '+st[1].c+' iş':''}</label></div>})}
+  {!staffOptions.length&&<p>Bu seçimde personel yok.</p>}</div></div>
+  <div className="modal-footer"><button className="download-btn" onClick={()=>{setPicked([]);setPickOpen(false)}}>Temizle & Kapat</button><button className="download-btn" style={{backgroundColor:'#16a34a'}} onClick={()=>setPickOpen(false)}>Uygula</button></div>
+ </div></div>}
  </section>
 }
 
@@ -4335,14 +4362,14 @@ function miniMap(city,ns,color,label){ns=[].concat(ns);const c=document.createEl
  const sc=360/Math.max(x1-x0,y1-y0,1);g.save();g.translate(200-(x0+x1)/2*sc,200-(y0+y1)/2*sc);g.scale(sc,sc);const p=new Path2D(d);g.fillStyle=color;g.fill(p);g.strokeStyle='white';g.lineWidth=2/sc;g.stroke(p);g.restore()
  g.font='bold 44px "Segoe UI",Arial,sans-serif';g.textAlign='center';g.lineJoin='round';g.lineWidth=9;g.strokeStyle='rgba(16,41,64,.85)';const n=label||ns.join('-');g.font='bold '+(n.length>14?30:44)+'px "Segoe UI",Arial,sans-serif';g.strokeText(n,200,214,380);g.fillStyle='white';g.fillText(n,200,214,380)
  return c.toDataURL('image/png')}
-function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,focusObj,staffMap,mode){
+function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,focusObj,staffMap,mode,pickedList){
  try{
  const doc=new window.jspdf.jsPDF('l','mm','a4')
  doc.addFileToVFS('Liberation.ttf',window.reportFont);doc.addFont('Liberation.ttf','Liberation','normal');doc.setFont('Liberation','normal')
  const W=297,H=210,date=new Date().toLocaleDateString('tr-TR'),hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),isEng=n=>!!(window.megsisIsEngineer&&window.megsisIsEngineer(n))
  const light=[[255,244,206],[253,226,200],[250,214,214]],dark=[[138,98,0],[160,72,10],[155,28,28]]
  // Raporda gösterilmeyen personel çıkarılır; yalnız onlara atanmış işler rapora girmez.
- const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n)),person=String(mode).startsWith('kisi:')?mode.slice(5):'',grp=p=>person?p===person:mode==='muh'?isEng(p):mode==='tek'?!isEng(p):true
+ const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n)),person=mode==='secili'&&pickedList&&pickedList.length===1?pickedList[0]:'',grp=p=>mode==='secili'?(pickedList||[]).includes(p):mode==='muh'?isEng(p):mode==='tek'?!isEng(p):true
  const rows0=gData.rows.map(j=>{const team=j.team.filter(p=>!hid(p));return team.length===j.team.length?j:{...j,team,note:j.note&&hid(j.note.person)?{...j.note,person:''}:j.note,_cut:!team.length}}).filter(j=>!j._cut)
  const by2=new Map();rows0.forEach(j=>{let v=by2.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by2.set(j.n,v)})
  gData={by:by2,rows:rows0};counts=new Map([...counts.keys()].map(n=>[n,(by2.get(n)||{c:0}).c]));high=Math.max(1,...counts.values())
@@ -4352,7 +4379,7 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
  const names=scopeNames.filter(n=>gData.by.get(n)).sort((a,b)=>gData.by.get(b).c-gData.by.get(a).c)
  if(!names.length)return alert('Bu seçimde bekleyen iş yok.')
  const place=city+(focusNames.length?' · '+unitsOf(focusNames).map(u=>u.name).join(', '):'')
- const modeName=person?person:({birim:'Birim bazlı',muh:'Mühendis bazlı',tek:'Tekniker bazlı',tum:'Tüm personel'}[mode]||'Birim bazlı')
+ const modeName=person?person:mode==='secili'?'Seçili personel':({birim:'Birim bazlı',muh:'Mühendis bazlı',tek:'Tekniker bazlı',tum:'Tüm personel'}[mode]||'Birim bazlı')
  const scopeJobs=gData.rows.filter(j=>names.includes(j.n))
  function header(title,sub,total){doc.setFillColor(16,41,64);doc.rect(0,0,W,20,'F');doc.setFillColor(49,220,193);doc.rect(8,4,1.2,12,'F');doc.setTextColor(255,255,255);doc.setFontSize(15);doc.text(title,12,10.5,{maxWidth:240});doc.setFontSize(8.5);doc.setTextColor(177,205,217);doc.text(sub,12,16);doc.text('Bekleyen iş',W-8,8,{align:'right'});doc.setFontSize(16);doc.setTextColor(255,178,154);doc.text(String(total),W-8,16,{align:'right'})}
  const base={styles:{font:'Liberation',fontStyle:'normal',fontSize:7.6,cellPadding:1.7,overflow:'linebreak',lineColor:[226,233,238],lineWidth:.15},headStyles:{fontStyle:'normal',textColor:[255,255,255]}}
@@ -4361,9 +4388,8 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
  const ratio=cv.height/cv.width;let w=W-16,h=w*ratio;if(h>H-22){h=H-22;w=h/ratio}
  doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',(W-w)/2,8,w,h)
  // 2. sayfa: işlem türlerine göre bekleyen işler (seçili ilçeler veya tüm il)
- ;(function(){const js=gData.rows.filter(j=>names.includes(j.n)).filter(j=>mode==='birim'||mode==='tum'||j.team.some(grp));if(!js.length)return
-  const m=new Map();js.forEach(j=>{const k=j.islem||'Belirtilmemiş';let v=m.get(k)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(k,v)})
-  const list=[...m].sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr')),mx=list[0][1].c
+ ;(function(){if(mode!=='birim')return;const js=gData.rows.filter(j=>names.includes(j.n));if(!js.length)return
+  const list=groupIslem(js.map(j=>[j.islem,j.t,j.d])),mx=Math.max(...list.map(x=>x[1].c))
   doc.addPage();header(place+' · işlem türlerine göre '+thr+'+ gün bekleyen işler',modeName+'  ·  '+list.length+' işlem türü  ·  '+date,js.length)
   let y=30;doc.setFontSize(8);doc.setTextColor(82,108,127);doc.text('İşlem türü',14,y-3);doc.text('Gün dağılımı',130,y-3);doc.text('İş',268,y-3,{align:'right'});doc.text('En eski',289,y-3,{align:'right'})
   tierNames.forEach((t,i)=>{doc.setFillColor(...hex(tierColors[i]));doc.rect(170+i*30,y-5.6,4,3,'F');doc.setTextColor(53,80,106);doc.text(t,175.5+i*30,y-3.2)})
