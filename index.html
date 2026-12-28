@@ -382,15 +382,14 @@
 .pGrid b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pGrid b small{margin-left:5px;font-size:10px;background:#e0e7ff;color:#1d4ed8;border-radius:5px;padding:1px 4px}
 .pGrid i{height:7px;background:#edf3f6;border-radius:4px;overflow:hidden}.pGrid em{display:block;height:100%;background:#0f9f94;border-radius:4px}.pGrid strong{text-align:right;color:#0b6b65}
 .gIslem{margin-top:10px;border-top:1px solid #e7eef3;padding-top:12px}
-.gIslemGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:4px 22px}
-.gIslemGrid button{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 58px;gap:12px;align-items:center;border:0;border-bottom:1px solid #eef3f6;background:white;padding:8px 6px;text-align:left;cursor:pointer;font:13.5px 'Segoe UI',sans-serif;color:#16324b;border-radius:8px}
+.gIslemGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:2px 18px}
+.gIslemGrid button{display:grid;grid-template-columns:minmax(0,1fr) 120px 44px;gap:10px;align-items:center;border:0;border-bottom:1px solid #eef3f6;background:white;padding:4px 6px;text-align:left;cursor:pointer;font:13.5px 'Segoe UI',sans-serif;color:#16324b;border-radius:8px}
 .gIslemGrid button:hover,.gIslemGrid button.active{background:#fff4ef}
-.gIslemName{display:flex;gap:8px;align-items:center;line-height:1.25}.gIslemName i{flex:none;width:22px;height:22px;border-radius:50%;background:#102940;color:white;font:700 11px/22px 'Segoe UI',sans-serif;text-align:center;font-style:normal}
-.gIslemBar{display:flex;height:16px;border-radius:9px;background:#edf3f6;overflow:hidden}.gIslemBar em{display:block;height:100%;color:#3b2a00;font:700 10.5px/16px 'Segoe UI',sans-serif;text-align:center;font-style:normal;transition:width .45s}
-.gIslemSub{display:block;color:#64748b;font-size:11.5px;font-weight:400;margin-left:6px}
-.gIslemName{flex-wrap:wrap}
+.gIslemName{display:flex;gap:7px;align-items:center;line-height:1.2;font-size:12.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gIslemName i{flex:none;width:18px;height:18px;border-radius:50%;background:#102940;color:white;font:700 10px/18px 'Segoe UI',sans-serif;text-align:center;font-style:normal}
+.gIslemBar{display:flex;height:11px;border-radius:6px;background:#edf3f6;overflow:hidden}.gIslemBar em{display:block;height:100%;color:#3b2a00;font:700 9px/11px 'Segoe UI',sans-serif;text-align:center;font-style:normal;transition:width .45s}
+.gIslemSub{color:#64748b;font-size:11px;font-weight:400;margin-left:6px}
 .gPick{background:#102940!important;color:white!important;border-color:#102940!important}
-.gIslemGrid strong{text-align:right;color:#9b1c1c;font-size:16px}.gIslemGrid strong small{display:block;color:#64748b;font-size:11px;font-weight:600}
+.gIslemGrid strong{text-align:right;color:#9b1c1c;font-size:13.5px;white-space:nowrap}.gIslemGrid strong small{display:none}
 .gSort{cursor:pointer;user-select:none;white-space:nowrap}.gSort:hover{color:#0f9f94}.gSort i{font-style:normal;color:#94a3b8;font-size:11px}
 .gRaw{white-space:pre-line;max-height:110px;overflow:auto;min-width:260px;font-size:12.5px;line-height:1.35}
 .gPer{display:block;line-height:1.35}.gDurum{font-weight:600;color:#16324b;margin-right:6px}.gIade{display:inline-block;background:#dc2626;color:white;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin:0 0 3px}.gZemin{max-width:240px}
@@ -4453,26 +4452,31 @@ function delayReport(city,thr,gData,focusNames,layout,counts,colors,high,fmt,foc
  const statsOf=js=>{const m=new Map();js.forEach(j=>j.team.forEach(p=>{let s=m.get(p)||{c:0,t:[0,0,0],old:0,items:[],ilce:new Set()};s.c++;s.t[j.t]++;s.old=Math.max(s.old,j.d);s.items.push(j);s.ilce.add(j.n);m.set(p,s)}));return [...m].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)}
  function staffTable(st,startY,left){
   const mx=Math.max(1,...st.map(([,s])=>s.c))
-  doc.autoTable({...base,startY,margin:{left:left||8,right:8,top:24,bottom:14},theme:'grid',head:[['Personel','İlçe','5–15 gün','16–30 gün','30+ gün','Toplam','En eski','Dağılım']],
-   body:st.map(([p,s])=>[{content:p,_eng:isEng(p)},[...s.ilce].join(', '),s.t[0],s.t[1],s.t[2],s.c,s.old+' gün',{content:'',_bar:s.t,_mx:mx}]),
-   headStyles:{...base.headStyles,fillColor:[16,41,64]},columnStyles:{2:{halign:'center',cellWidth:17},3:{halign:'center',cellWidth:17},4:{halign:'center',cellWidth:17},5:{halign:'center',cellWidth:15},6:{halign:'right',cellWidth:17},7:{cellWidth:52}},
-   didParseCell:d=>{if(d.section!=='body')return;const c=d.column.index;if(c>=2&&c<=4&&+d.cell.raw>0){d.cell.styles.fillColor=light[c-2];d.cell.styles.textColor=dark[c-2]}if(c===0&&d.cell.raw&&d.cell.raw._eng)d.cell.styles.textColor=[29,78,216];if(c===5)d.cell.styles.textColor=[155,28,28]},
-   didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&r&&r._bar){let x=d.cell.x+2;const W2=d.cell.width-4,y=d.cell.y+d.cell.height/2-1.3;doc.setFillColor(237,243,246);doc.rect(x,y,W2,2.6,'F');r._bar.forEach((q,i)=>{const ww=W2*q/r._mx;if(ww>0){doc.setFillColor(...hex(tierColors[i]));doc.rect(x,y,ww,2.6,'F');x+=ww}})}}})
+  doc.autoTable({...base,startY,margin:{left:left||8,right:8,top:24,bottom:14},theme:'grid',head:[['Personel','İlçe','Toplam','5–15 gün','16–30 gün','30+ gün','En eski','Dağılım']],
+   body:st.map(([p,s])=>[{content:p,_eng:isEng(p)},[...s.ilce].join(', '),{content:String(s.c),_tot:true},s.t[0],s.t[1],s.t[2],s.old+' gün',{content:'',_bar:s.t,_mx:mx}]),
+   headStyles:{...base.headStyles,fillColor:[16,41,64]},columnStyles:{2:{halign:'center',cellWidth:17},3:{halign:'center',cellWidth:17},4:{halign:'center',cellWidth:17},5:{halign:'center',cellWidth:17},6:{halign:'right',cellWidth:17},7:{cellWidth:52}},
+   didParseCell:d=>{if(d.section!=='body')return;const c=d.column.index;if(c>=3&&c<=5&&+d.cell.raw>0){d.cell.styles.fillColor=light[c-3];d.cell.styles.textColor=dark[c-3]}if(c===0&&d.cell.raw&&d.cell.raw._eng)d.cell.styles.textColor=[29,78,216];if(c===2){d.cell.styles.fillColor=[243,246,249];d.cell.text=['']}},
+   didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&r&&r._tot){doc.setFontSize(9.5);doc.setTextColor(155,28,28);const cx=d.cell.x+d.cell.width/2,cy=d.cell.y+d.cell.height/2+1.2;doc.text(r.content,cx,cy,{align:'center'});doc.text(r.content,cx+.18,cy,{align:'center'});doc.text(r.content,cx,cy+.12,{align:'center'});doc.setFontSize(7.6)}if(d.section==='body'&&r&&r._bar){let x=d.cell.x+2;const W2=d.cell.width-4,y=d.cell.y+d.cell.height/2-1.3;doc.setFillColor(237,243,246);doc.rect(x,y,W2,2.6,'F');r._bar.forEach((q,i)=>{const ww=W2*q/r._mx;if(ww>0){doc.setFillColor(...hex(tierColors[i]));doc.rect(x,y,ww,2.6,'F');x+=ww}})}}})
  }
  const withIlce=mode!=='birim'||unitsOf(names).some(u=>u.ds.length>1)
  const headJobs=withIlce?['Fen Kayıt No','Başvuru No','İlçe','İşlem','Fen kayıt','Son not','Başvuru durumu','Bekleme']:['Fen Kayıt No','Başvuru No','İşlem','Zemin','Fen kayıt','Son not','Başvuru durumu','Bekleme']
  const widths=withIlce?[20,24,24,40,20,95,35,23]:[20,24,40,34,20,85,35,23]
  const jobRow=j=>{const note=j.note?j.note.txt.slice(0,260)+(j.note.when?'\n'+j.note.when+(j.note.person?' · '+j.note.person:''):''):'—';const z=String(j.zemin||'').replace(/\s+/g,' ').slice(0,70)||'—'
   return [{content:j.no,_t:j.t},j.bno||'—',withIlce?j.n:j.islem||'—',withIlce?j.islem||'—':z,j.fk||'—',note,j.durum||'—',j.dn?'—':{content:j.d+' gün',_d:j.t}]}
+ // MEGSİS raporlamadaki gibi: her kişi bandı kendi tablosuyla; sayfada band + başlık + en az bir satır sığmıyorsa yeni sayfadan başlar.
  function jobTable(groups,title,total,startY){
-  const body=[],band=(t,c)=>[{content:t,colSpan:8,styles:{fillColor:c,textColor:[255,255,255],fontSize:8.6,cellPadding:{top:2,bottom:2,left:3,right:3}}}]
-  groups.forEach(([label,color,items])=>{body.push(band(label,color));items.slice().sort((a,b)=>b.d-a.d).forEach(j=>body.push(jobRow(j)))})
-  const startPage=doc.internal.getNumberOfPages()
-  doc.autoTable({...base,startY,margin:{left:8,right:8,top:24,bottom:14},head:[headJobs],body,theme:'striped',rowPageBreak:'avoid',alternateRowStyles:{fillColor:[248,250,252]},
-   headStyles:{...base.headStyles,fillColor:[155,44,44]},columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,i===7?{cellWidth,halign:'center'}:{cellWidth}])),
-   didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===6&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fillColor=[254,202,202];d.cell.styles.textColor=[153,27,27]}if(d.section==='body'&&r&&r._d!=null){d.cell.styles.fillColor=light[r._d];d.cell.styles.textColor=dark[r._d]}if(d.section==='body'&&d.column.index===0&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
-   didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}},
-   didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==startPage)header(title+' (devam)',modeName+'  ·  '+date,total)}})
+  let y=startY
+  groups.forEach(([label,color,items])=>{
+   if(y>H-42){doc.addPage();header(title+' (devam)',modeName+'  ·  '+date,total);y=26}
+   doc.setFillColor(...color);doc.rect(8,y,W-16,7.5,'F');doc.setFontSize(8.6);doc.setTextColor(255,255,255);doc.text(label,11,y+5.1,{maxWidth:W-24})
+   const startPage=doc.internal.getNumberOfPages()
+   doc.autoTable({...base,startY:y+7.5,margin:{left:8,right:8,top:24,bottom:14},head:[headJobs],body:items.slice().sort((a,b)=>b.d-a.d).map(jobRow),theme:'striped',rowPageBreak:'avoid',alternateRowStyles:{fillColor:[248,250,252]},
+    headStyles:{...base.headStyles,fillColor:[155,44,44]},columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,i===7?{cellWidth,halign:'center'}:{cellWidth}])),
+    didParseCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===6&&typeof r==='string'&&alertStatus(r)){d.cell.styles.fillColor=[254,202,202];d.cell.styles.textColor=[153,27,27]}if(d.section==='body'&&r&&r._d!=null){d.cell.styles.fillColor=light[r._d];d.cell.styles.textColor=dark[r._d]}if(d.section==='body'&&d.column.index===0&&r&&r._t!=null)d.cell.styles.cellPadding={top:1.7,bottom:1.7,left:3.2,right:1.5}},
+    didDrawCell:d=>{const r=d.cell.raw;if(d.section==='body'&&d.column.index===0&&r&&r._t!=null){doc.setFillColor(...hex(tierColors[r._t]));doc.rect(d.cell.x,d.cell.y,1.5,d.cell.height,'F')}},
+    didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==startPage)header(title+' (devam)',modeName+'  ·  '+date,total)}})
+   y=doc.lastAutoTable.finalY+5
+  })
  }
  function kpis(v,staffN,x0,y){[['Bekleyen iş',v.c,'#16324b'],['5–15 gün',v.t[0],tierColors[0]],['16–30 gün',v.t[1],tierColors[1]],['30+ gün',v.t[2],tierColors[2]],['En eski',v.old+' gün','#9b1c1c'],['Personel',staffN,'#16324b'],['Eksik tamam./İlgilisine',v.al||0,'#dc2626']].forEach(([a,b,c],i)=>{const bw=(W-8-x0-6*3)/7,x=x0+i*(bw+3);doc.setFillColor(245,248,250);doc.setDrawColor(225,233,238);doc.roundedRect(x,y,bw,17,2,2,'FD');doc.setFillColor(...hex(c));doc.rect(x,y,1.4,17,'F');doc.setFontSize(a.length>14?6.4:7.5);doc.setTextColor(82,108,127);doc.text(a,x+4,y+5.3,{maxWidth:bw-6});doc.setFontSize(13);if(a==='En eski'||i===6)doc.setTextColor(155,28,28);else doc.setTextColor(22,50,75);doc.text(String(b),x+4,y+13.6)})}
  const sumOf=js=>{const v={c:js.length,t:[0,0,0],old:0,al:0};js.forEach(j=>{v.t[j.t]++;v.old=Math.max(v.old,j.d);if(alertStatus(j.durum))v.al++});return v}
