@@ -998,7 +998,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
         // --- BİLEŞENLER (COMPONENTS) ---
 
         function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode, onMapFilter, islemSel, hideEk }) { 
-            const metrics = calcMetrics(data.filter(d => {
+            const metricsAll = calcMetrics(data.filter(d => {
                 if (selectedIl.length > 0 && !selectedIl.includes(d._province)) return false;
                 if (selectedIlce.length > 0 && !selectedIlce.includes(d._district)) return false;
                 if (selectedPersonel.length > 0) {
@@ -1034,6 +1034,8 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             const dynamicYearCounts = {};
             let dynamicTotal = 0;
             let dynamicFenKayitliCount = 0;
+            // Kartlar sıralamada seçilen türe göre hesaplanır (Plan Örneği seçiliyse yalnız plan işleri vb.).
+            const metrics = ['iade edilen','uygun_olmayan_iade','tescile_giden','tescilden_geldi','iptal_edilen','fen_kayit_alinmayan','harci_yatirilmayan','plan_ornegi','eksiklik_tamamlandi','onemli_isler','gorevlendirme_yapilmayan','fen_kayitli_islemler'].includes(sortField) ? calcMetrics(dynamicDataToProcess) : metricsAll;
 
             dynamicDataToProcess.forEach(d => {
                 dynamicTotal++;
