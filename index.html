@@ -68,7 +68,9 @@
         body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; background: #f8fafc; }
         #root { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #e0f2fe; padding: 20px; box-sizing: border-box;}
         
-        .activeFilterBar { display:flex; align-items:center; gap:10px; margin:6px 0 10px; padding:9px 14px; background:#f0f7fa; border:1px solid #d6e6ee; border-left:5px solid #0f9f94; border-radius:10px; color:#16324b; font-size:0.92rem; }
+        .topControls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:6px 0 10px; }
+        .pageControls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .activeFilterBar { display:flex; align-items:center; gap:10px; margin:0; padding:9px 14px; background:#f0f7fa; border:1px solid #d6e6ee; border-left:5px solid #0f9f94; border-radius:10px; color:#16324b; font-size:0.92rem; }
         .activeFilterBar span { color:#526c7f; font-weight:600; text-transform:uppercase; font-size:0.75rem; letter-spacing:.04em; }
         .login-container { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
         .login-container h2 { color: #0c4a6e; margin-bottom: 10px; }
@@ -986,7 +988,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
         
         // --- BİLEŞENLER (COMPONENTS) ---
 
-        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold }) { 
+        function Dashboard({ returns, summary, data, filtered, sortField, selectedPersonel, selectedIl, selectedIlce, setSelectedIlce, setSelectedIl, warnings, threshold, setThreshold, personnelFilterType, islemGroupMode }) { 
             const metrics = calcMetrics(data.filter(d => {
                 if (selectedIl.length > 0 && !selectedIl.includes(d._province)) return false;
                 if (selectedIlce.length > 0 && !selectedIlce.includes(d._district)) return false;
@@ -1083,18 +1085,16 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>F.K. Alınmayan: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.fenKayitAlinmayan}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Harcı Yatırılmayan: </span><span style={{fontSize: '1.1rem', color: '#dc2626', fontWeight: 'bold'}}>{metrics.harciYatirilmayan}</span></div>
                     </div>
-                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField}/></React.Fragment>
+                </div><DistrictView records={dynamicDataToProcess} title={dynamicCardTitle} data={data} chosen={selectedIlce} pick={setSelectedIlce} provinces={selectedIl} pickProvince={setSelectedIl} warnings={warnings} threshold={threshold} setThreshold={setThreshold} sortField={sortField} personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode}/></React.Fragment>
             ); 
         }
 
-        function ChartsBelow({ data, onZoom, onChartFilter, personnelChartCardRef, waitingChartCardRef, islemChartCardRef, districtChartCardRef, selectedIl, isEngineer, personnelFilterType, onFilterChange, sortField, activeFilterSummary }) {
+        function ChartsBelow({ data, onZoom, onChartFilter, personnelChartCardRef, waitingChartCardRef, islemChartCardRef, districtChartCardRef, selectedIl, isEngineer, personnelFilterType, onFilterChange, sortField, activeFilterSummary, chartLimit = 'all', islemGroupMode = 'detail' }) {
             const totalRef = useRef(); const dynamicRef = useRef(); const islemRef = useRef(); const districtRef = useRef();
             const totalChartRef = useRef(null); const dynamicChartRef = useRef(null); const islemChartRef = useRef(null); const districtChartRef = useRef(null);
             const [personnelStats, setPersonnelStats] = useState({ totals: {}, dynamic: {} });
             const [islemStats, setIslemStats] = useState({}); const [districtStats, setDistrictStats] = useState({});
             const [islemFilterMembers, setIslemFilterMembers] = useState({});
-            const [chartLimit, setChartLimit] = useState('all');
-            const [islemGroupMode, setIslemGroupMode] = useState('detail');
             
             let dynamicTitle = "Bekleyen İşlem Sayıları"; let districtTitle = "İlçe Bazlı Bekleyen İşlemler"; let islemTitle = "İşlem Sayıları";
 
@@ -1281,20 +1281,6 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
 
             return (
                  <div style={{flex: 3, display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '1050px'}}>
-                     <div style={{alignSelf: 'center', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'center'}}>
-                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>Personel Filtrele:</label>
-                         <select value={personnelFilterType} onChange={(e) => onFilterChange(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
-                             <option value="all">Tümü</option><option value="engineer">Sadece Mühendisler</option><option value="other">Diğer Personel</option>
-                         </select>
-                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>Grafik Gösterimi:</label>
-                         <select value={chartLimit} onChange={(e) => setChartLimit(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
-                             <option value="10">İlk 10 + Diğer</option><option value="20">İlk 20 + Diğer</option><option value="all">Tümü</option>
-                         </select>
-                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>İşlem Grafiği:</label>
-                         <select value={islemGroupMode} onChange={(e) => setIslemGroupMode(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
-                             <option value="grouped">Gruplu</option><option value="detail">Detaylı</option>
-                         </select>
-                     </div>
                      <div className="charts-below">
                          <div className="chart-card" ref={personnelChartCardRef}>
                              <button className="zoom-btn" title="Büyüt" onClick={() => onZoom({ type: 'chart', data: personnelTotalsChartData, title: `Personel İşlem Dağılımı (Toplam: ${personnelTotalCount})${activeFilterSummary ? ' - ' + activeFilterSummary : ''}`, filterKind: 'personel', filterMembers: personnelTotalsLimited.members })}>&#128269;</button>
@@ -3688,7 +3674,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             const [selectedIl,setSelectedIl]=useState([]);
             const [selectedIlce, setSelectedIlce] = useState([]); 
             const [selectedIslem, setSelectedIslem] = useState([]); 
-            const [personnelFilterType, setPersonnelFilterType] = useState('all'); 
+            const [personnelFilterType, setPersonnelFilterType] = useState('all'); const [chartLimit, setChartLimit] = useState('all'); const [islemGroupMode, setIslemGroupMode] = useState('detail'); 
             const [showPersonelModal,setShowPersonelModal]=useState(false);
             const [showIlModal,setShowIlModal]=useState(false);
             const [showIlceModal, setShowIlceModal] = useState(false); 
@@ -4044,11 +4030,27 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                     </div>
                     {errorMsg && <p className="error-message" style={{padding: '10px', background: '#fee2e2', borderRadius: '8px', border: '1px solid #ef4444', textAlign: 'center'}}>{errorMsg}</p>}
                     
+                    <div className="topControls">
+                     <div className="pageControls">
+                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>Personel Filtrele:</label>
+                         <select value={personnelFilterType} onChange={(e) => setPersonnelFilterType(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
+                             <option value="all">Tümü</option><option value="engineer">Sadece Mühendisler</option><option value="other">Diğer Personel</option>
+                         </select>
+                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>Grafik Gösterimi:</label>
+                         <select value={chartLimit} onChange={(e) => setChartLimit(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
+                             <option value="10">İlk 10 + Diğer</option><option value="20">İlk 20 + Diğer</option><option value="all">Tümü</option>
+                         </select>
+                         <label style={{fontSize: '0.9rem', fontWeight: 'bold', color: '#334155'}}>İşlem Grafiği:</label>
+                         <select value={islemGroupMode} onChange={(e) => setIslemGroupMode(e.target.value)} style={{padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '0.9rem'}}>
+                             <option value="grouped">Gruplu</option><option value="detail">Detaylı</option>
+                         </select>
+                     </div>
                     <div className="activeFilterBar"><span>Aktif filtre</span><b>{activeFilterSummary}</b></div>
-                    <Dashboard warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
+                    </div>
+                    <Dashboard personnelFilterType={personnelFilterType} islemGroupMode={islemGroupMode} warnings={megsisData} threshold={warningThreshold} setThreshold={setWarningThreshold} returns={sortField==='iade edilen'?megsisData.map(x=>x.rawTask).filter(x=>x&&normalizeHeader(x['başvuru durumu']).includes('eksiklikten iade edildi')):[]} summary={warningReportSummary} setSelectedIl={setSelectedIl} setSelectedIlce={setSelectedIlce} data={data} filtered={filteredData} sortField={sortField} selectedPersonel={selectedPersonel} selectedIl={selectedIl} selectedIlce={selectedIlce} />
                     
                     <div className="charts-below">
-                        <ChartsBelow data={megsisData.map(row => row.rawTask).filter(Boolean)} onZoom={setZoomContent} onChartFilter={applyChartWarningFilter} personnelChartCardRef={personnelChartCardRef} waitingChartCardRef={waitingChartCardRef} islemChartCardRef={islemChartCardRef} districtChartCardRef={districtChartCardRef} selectedIl={selectedIl} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} sortField={sortField} activeFilterSummary={activeFilterSummary} />
+                        <ChartsBelow data={megsisData.map(row => row.rawTask).filter(Boolean)} onZoom={setZoomContent} onChartFilter={applyChartWarningFilter} personnelChartCardRef={personnelChartCardRef} waitingChartCardRef={waitingChartCardRef} islemChartCardRef={islemChartCardRef} districtChartCardRef={districtChartCardRef} selectedIl={selectedIl} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} sortField={sortField} activeFilterSummary={activeFilterSummary} chartLimit={chartLimit} islemGroupMode={islemGroupMode} />
                     </div>
 
                     {chartWarningFilter && (
@@ -4201,6 +4203,20 @@ function groupIslem(items){const m=new Map();items.forEach(([k0,t,d])=>{const k=
  const all=[...m].sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr')),small=all.filter(([,v])=>v.c<=3)
  if(small.length<2)return all;const o={c:0,t:[0,0,0],old:0,members:small.map(x=>x[0])};small.forEach(([,v])=>{o.c+=v.c;v.t.forEach((q,i)=>o.t[i]+=q);o.old=Math.max(o.old,v.old)})
  return [...all.filter(([,v])=>v.c>3),['Diğer işler',o]]}
+function opGroup(islem){
+                const text = String(islem || '').trim();
+                const lower = text.toLocaleLowerCase('tr');
+                if (!text) return '';
+                if (lower.includes('plan örneği') || lower.includes('teknik bilgi ve belge')) return 'Plan Örneği / Teknik Bilgi';
+                if (lower.includes('tescil') || lower.includes('kat irtifakı') || lower.includes('kat mülkiyeti')) return 'Tescil İşlemleri';
+                if (lower.includes('ayırma') || lower.includes('birleştirme') || lower.includes('ifraz') || lower.includes('tevhid')) return 'Ayırma / Birleştirme';
+                if (lower.includes('yola terk') || lower.includes('yeşil alana terk') || lower.includes('ihdas')) return 'Terk / İhdas';
+                if (lower.includes('aplikasyon') || lower.includes('yer gösterme')) return 'Aplikasyon / Yer Gösterme';
+                if (lower.includes('cins') || lower.includes('değişikliği')) return 'Cins Değişikliği';
+                if (lower.includes('18') || lower.includes('madde') || lower.includes('imar')) return 'İmar Uygulamaları';
+                if (lower.includes('mahkeme') || lower.includes('bilirkişi')) return 'Mahkeme / Bilirkişi';
+                return 'Diğer İşlemler';
+            }
 const alertStatus=t=>{const x=String(t||'').toLocaleLowerCase('tr');return x.includes('eksiklik tamamland')||(x.includes('ilgili')&&x.includes('verildi'))}
 function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*\(([^()\n]{1,110})\)/g,m,last=0,out=null
  while((m=re.exec(raw))){let t=raw.slice(last,m.index).replace(/^\s*[-•]+\s*/,'').trim();if(t)out={txt:t,when:m[1],person:m[2]};last=re.lastIndex}
@@ -4208,7 +4224,7 @@ function lastNote(raw){raw=String(raw||'');let re=/-\s*(\d{1,2}\.\d{1,2}\.\d{4})
  return out}
 function rawOf(r,t0){let raw=String(r.basvuruAciklama||t0['başvuru açıklama']||'').trim();if(!raw||raw==='-')raw=String(t0._extra||'').trim();return raw}
 function stackBar(t,max,h){return <span className="gStack" style={{height:h||8}}>{t.map((v,i)=>v>0&&<em key={i} title={tierNames[i]+': '+v} style={{width:(v*100/max)+'%',background:tierColors[i]}}/>)}</span>}
-function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField}){
+function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,warnings,threshold,setThreshold,sortField,personnelFilterType='all',islemGroupMode='detail'}){
  const [manual,set]=useState(''),[expanded,expand]=useState(false),[gmode,setG]=useState(0),[picked,setPicked]=useState([]),[pickOpen,setPickOpen]=useState(false),[lim,setLim]=useState(300),[openJob,setOpen]=useState(null),[islemF,setIslemF]=useState(''),[pAll,setPAll]=useState(false)
  const cities=useMemo(()=>[...new Set(data.map(r=>geoCity(r._province)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')),[data])
  const scope=provinces.length?provinces.map(geoCity).filter(Boolean):cities
@@ -4234,10 +4250,11 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    let v=by.get(n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[t]++;v.old=Math.max(v.old,d);by.set(n,v)})
   rows.sort((a,b)=>b.d-a.d);return {by,rows}},[gmode,warnings,city])
  // Çoktan seçmeli personel: harita, sayılar, işlem grafiği, liste ve PDF seçilen kişilere göre güncellenir.
- const pickedKey=picked.join('|'),inPicked=names=>names.some(p=>picked.includes(p))
- const gData=useMemo(()=>{if(!gBase||!picked.length)return gBase;const by=new Map(),rows=gBase.rows.filter(j=>inPicked(j.team))
+ const pft=personnelFilterType,typeOk=p=>pft==='engineer'?!!(window.megsisIsEngineer&&window.megsisIsEngineer(p)):pft==='other'?!(window.megsisIsEngineer&&window.megsisIsEngineer(p)):true
+ const pickedKey=picked.join('|')+'#'+pft,inPicked=names=>names.some(p=>typeOk(p)&&(!picked.length||picked.includes(p))),filtering=picked.length>0||pft!=='all'
+ const gData=useMemo(()=>{if(!gBase||!filtering)return gBase;const by=new Map(),rows=gBase.rows.filter(j=>inPicked(j.team))
   rows.forEach(j=>{let v=by.get(j.n)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);by.set(j.n,v)});return {by,rows}},[gBase,pickedKey])
- const recs=useMemo(()=>picked.length?records.filter(r=>inPicked(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))):records,[records,pickedKey])
+ const recs=useMemo(()=>filtering?records.filter(r=>inPicked(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name))):records,[records,pickedKey])
  useEffect(()=>{if(!waitingMode||!canDelay||!setThreshold)return;const t=threshold>0?threshold:0;if(t!==gmode){setG(t);setIslemF('');setLim(300);setOpen(null)}},[threshold])
  const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n))
  function chooseG(t){setG(t);setIslemF('');setLim(300);setOpen(null);if(waitingMode&&setThreshold&&threshold!==t)setThreshold(t)}
@@ -4263,24 +4280,26 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  const palette=['#0f9f94','#4f6bed','#f2994a','#e5484d','#12b76a','#8e5cf7','#e0499b','#0ba5ec','#f79009','#6172f3','#15b79e','#d444f1']
  const shades=['#1fae9d','#4f8fe8','#f2a65a','#9b7bea','#e0699b','#16b3d6','#7fbf4d','#e5786d','#5cc6b4','#c98be6','#58a6ff','#e3b341']
  const gStaff=useMemo(()=>{if(!gBase)return [];const m=new Map()
-  gBase.rows.forEach(j=>{if(focusNames.length&&!focusNames.includes(j.n))return;j.team.forEach(p=>{let v=m.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(p,v)})})
-  return [...m].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)},[gBase,focusKey])
+  gBase.rows.forEach(j=>{if(focusNames.length&&!focusNames.includes(j.n))return;j.team.filter(typeOk).forEach(p=>{let v=m.get(p)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d);m.set(p,v)})})
+  return [...m].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)},[gBase,focusKey,pft])
  const scopeJobs=gData?gData.rows.filter(j=>!focusNames.length||focusNames.includes(j.n)):[]
  const islemStats=useMemo(()=>{const items=[]
-  if(gData)scopeJobs.forEach(j=>items.push([j.islem,j.t,j.d]))
-  else if(city)recs.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;items.push([r['işlem'],0,0])})
-  return groupIslem(items)},[gData,recs,focusKey,city])
+  const key=x=>islemGroupMode==='grouped'?(opGroup(x)||''):x
+  if(gData)scopeJobs.forEach(j=>items.push([key(j.islem),j.t,j.d]))
+  else if(city)recs.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;items.push([key(r['işlem']),0,0])})
+  return groupIslem(items)},[gData,recs,focusKey,city,islemGroupMode])
  const dRows=useMemo(()=>{if(gData||!city)return [];const out=[];recs.forEach((r,i)=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return
   const raw=String(r['başvuru açıklama']||'').trim();out.push({id:'d'+i,n,d:null,t:null,team:[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))],no:String(r['fen kayıt no']||'—'),bno:String(r['başvuru no']||''),islem:r['işlem']||'',fk:r['fen kayıt tarihi']?formatToTR(formatDate(r['fen kayıt tarihi'])):'',durum:r['başvuru durumu']||'',note:lastNote(raw),raw})});return out},[gData,recs,focusKey,city])
- const pCounts=useMemo(()=>{if(!city)return [];if(gBase)return gStaff.map(([n,v])=>[n,v.c]);const m=new Map();records.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].forEach(p=>m.set(p,(m.get(p)||0)+1))});return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[gBase,gStaff,records,focusKey,city])
- const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(j.islem||'Belirtilmemiş'):(j.islem||'Belirtilmemiş')===islemF)
+ const pCounts=useMemo(()=>{if(!city)return [];if(gBase)return gStaff.map(([n,v])=>[n,v.c]);const m=new Map();records.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].filter(typeOk).forEach(p=>m.set(p,(m.get(p)||0)+1))});return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[gBase,gStaff,records,focusKey,city,pft])
+ const ik=j=>(islemGroupMode==='grouped'?opGroup(j.islem):j.islem)||'Belirtilmemiş'
+ const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(ik(j)):ik(j)===islemF)
  const jobs=(gData?scopeJobs:dRows).filter(islemMatch)
- const staffOptions=useMemo(()=>{if(gBase)return gStaff.map(([n])=>n);const m=new Set();records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(focusNames.length&&!focusNames.includes(n))return;parsePersonnelWithStatus(r['görevli personel']).forEach(p=>p.name&&m.add(p.name))});return [...m].sort((a,b)=>a.localeCompare(b,'tr'))},[gBase,gStaff,records,focusKey,city])
+ const staffOptions=useMemo(()=>{if(gBase)return gStaff.map(([n])=>n);const m=new Set();records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(focusNames.length&&!focusNames.includes(n))return;parsePersonnelWithStatus(r['görevli personel']).forEach(p=>p.name&&typeOk(p.name)&&m.add(p.name))});return [...m].sort((a,b)=>a.localeCompare(b,'tr'))},[gBase,gStaff,records,focusKey,city,pft])
  const togglePick=n=>{setPicked(picked.includes(n)?picked.filter(x=>x!==n):[...picked,n]);setLim(300)}
  const staff=useMemo(()=>{if(!focusNames.length)return [];const m=new Map()
   records.forEach(r=>{let n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!focusNames.includes(n))return
-   ;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].forEach(p=>m.set(p,(m.get(p)||0)+1))})
-  return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[focusKey,records,city])
+   ;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].filter(typeOk).forEach(p=>m.set(p,(m.get(p)||0)+1))})
+  return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[focusKey,records,city,pft])
  const staffHigh=Math.max(1,...staff.map(x=>x[1]))
  const panel=useRef(null)
  useEffect(()=>{function changed(){expand(document.fullscreenElement===panel.current)}function esc(e){if(e.key==='Escape')expand(false)}
