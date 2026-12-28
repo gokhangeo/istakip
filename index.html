@@ -333,7 +333,7 @@
 .rvTools{margin:10px 0}.rv textarea{width:100%;margin-top:10px;min-height:77px;cursor:text}
 .rvTable{max-height:54vh;overflow:auto;margin-top:10px}.rvTable th,.rvTable td{padding:11px;border:0;border-bottom:1px solid #dde6ea;text-align:left;vertical-align:top;font-size:13px;white-space:normal;max-width:320px;overflow-wrap:anywhere}
 .rvTable th{position:sticky;top:0;background:#ebf3f6;color:#16384e}.rvTable tr:hover td{background:#eaf8f5;cursor:pointer}
-.rvChat{max-height:420px;overflow:auto}.rvChat div{background:#edf7f6;padding:12px;border-radius:10px;margin:8px 0}
+.rvChat{max-height:420px;overflow:auto}.rvPick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#e4f4f1;border:1px solid #9fd3ca;border-radius:9px;padding:8px 12px;margin:6px 0;font-size:14px}.rvPick button{padding:4px 10px;border-radius:7px;border:1px solid #9fd3ca;background:white;cursor:pointer}.rvChat div{background:#edf7f6;padding:12px;border-radius:10px;margin:8px 0}
 .rvDetail{width:min(850px,94vw);height:auto;max-height:88vh;padding:24px}
 .rv [role=status]{color:#91510f}
 @media(max-width:950px){.rvGrid{grid-template-columns:1fr}.rvTable table{min-width:760px}.rv aside{max-height:none}.rvGrid{padding:7px}.rv header{padding:11px}}
@@ -4507,7 +4507,7 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  const base=useMemo(()=>items.map(review),[items])
  const [answers,save]=useState({}),[query,search]=useState(''),[flag,mark]=useState(''),[cat,select]=useState(''),[district,choose]=useState(''),[limit,more]=useState(40),[chat,log]=useState([]),[text,write]=useState(''),[detail,show]=useState(null),[pending,preview]=useState(null)
  const {panel,provider,name,model,askModel}=connection
- const [staff,chooseStaff]=useState('');const [onlyFallback,setFallback]=useState(false);const [cache,ready]=useState('')
+ const [pick,setPick]=useState(null);const [staff,chooseStaff]=useState('');const [onlyFallback,setFallback]=useState(false);const [cache,ready]=useState('')
  useEffect(()=>{
  let live=true
  const data=JSON.stringify(base.map(x=>[x.district,x.no,x.date,x.raw,x.agent]))
@@ -4525,8 +4525,14 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  useEffect(()=>()=>{if(controller.current)controller.current.abort()},[])
  useEffect(()=>{if(history.current)history.current.scrollTop=history.current.scrollHeight},[chat])
  const rows=base.map(x=>({...x,ai:answers[x.id]}))
- const list=rows.filter(x=>(!staff||x.team.includes(staff))&&(!onlyFallback||x.warn)&&(!district||x.district===district)&&(!flag||x.flag===flag)&&(!cat||String(x.cat)===cat)&&(!query||rn([x.no,x.agent,...x.team,x.raw,x.r['işlem'],x.ai].join(' ')).includes(rn(query))))
- const scope=[summary,staff,onlyFallback?'İade sebebine bak':'',district,flag,cat&&codes[cat],query&&'Arama '+query,list.length+' kayıt'].filter(Boolean).join(' · ')
+ const listAll=rows.filter(x=>(!staff||x.team.includes(staff))&&(!onlyFallback||x.warn)&&(!district||x.district===district)&&(!flag||x.flag===flag)&&(!cat||String(x.cat)===cat)&&(!query||rn([x.no,x.agent,...x.team,x.raw,x.r['işlem'],x.ai].join(' ')).includes(rn(query))))
+ const waits=useMemo(()=>{const day=t=>Date.parse(t+'T00:00:00'),today=new Date().toISOString().slice(0,10),m=new Map()
+  for(const x of base){const tl=(x.allNotes||[]).filter(n=>/^\d{4}-\d{2}-\d{2}$/.test(n.when)).sort((a,b)=>a.when<b.when?-1:a.when>b.when?1:0);let w=null
+   for(let i=0;i<tl.length;i++){const end=i+1<tl.length?tl[i+1].when:(x.date&&x.date>=tl[i].when?x.date:today),g=Math.round((day(end)-day(tl[i].when))/864e5);if(g>=0&&(!w||g>w.gun))w={gun:g,kimde:tl[i].person||'—',baslangic:tl[i].when,bitis:end}}
+   m.set(x.id,w)}
+  return m},[base])
+ const list=pick?listAll.filter(x=>pick.ids.has(x.no)).sort((a,b)=>pick.order.indexOf(a.no)-pick.order.indexOf(b.no)):listAll
+ const scope=[summary,pick&&('Sohbet: '+pick.label),staff,onlyFallback?'İade sebebine bak':'',district,flag,cat&&codes[cat],query&&'Arama '+query,list.length+' kayıt'].filter(Boolean).join(' · ')
  const pool=x=>{let a=x.notes.slice(0,6);if(a.length<6)for(let n of (x.allNotes||[]).slice().reverse()){if(a.length>=6)break;if(!a.some(t=>t.txt===n.txt))a.push(n)}return a}
  const targets=list.filter(x=>!x.ai&&pool(x).length)
  const source=x=>pool(x).map((n,i)=>({not:i+1,tarih:n.when||'',yazan:n.person||'',iadeGunu:!!(x.date&&n.when===x.date),iadeEden:!!(x.agent&&n.person&&rn(n.person)===rn(x.agent)),metin:n.txt.slice(0,350)}))
@@ -4556,23 +4562,33 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  })}
  function fullData(){
  const day=t=>{let d=Date.parse(t+'T00:00:00');return isNaN(d)?null:d},today=new Date().toISOString().slice(0,10)
- const per=new Map(),recs=list.map(x=>{
+ const all=rows,per=new Map(),recs=all.map(x=>{
   const tl=(x.allNotes||[]).filter(n=>/^\d{4}-\d{2}-\d{2}$/.test(n.when)).sort((a,b)=>a.when<b.when?-1:a.when>b.when?1:0)
-  let wait=null
   for(let i=0;i<tl.length;i++){
    const end=i+1<tl.length?tl[i+1].when:(x.date&&x.date>=tl[i].when?x.date:today),g=Math.round((day(end)-day(tl[i].when))/864e5)
    if(g>=0&&tl[i].person){const k=tl[i].person.trim();let v=per.get(k)||{kayit:new Set(),bekleme30:0,enUzun:0,toplam:0,aralik:0};v.kayit.add(x.no);v.aralik++;v.toplam+=g;if(g>=30)v.bekleme30++;if(g>v.enUzun)v.enUzun=g;per.set(k,v)}
-   if(g>=0&&(!wait||g>wait.gun))wait={gun:g,kimde:tl[i].person||'—',baslangic:tl[i].when,bitis:end}
   }
+  const wait=waits.get(x.id)
   return {x,tl,wait,o:{ilce:x.district,no:x.no,islem:x.r['işlem']||'',personel:x.team,iadeEden:x.agent||'',iadeTarihi:x.date||'',durum:x.flag,konu:codes[x.cat],oneri:x.ai?x.ai.split(' · ').slice(0,2).join(' · '):'',ilkNot:tl[0]?tl[0].when:'',notSayisi:tl.length,enUzunBekleme:wait}}
  })
  const kisiler=[...per].map(([k,v])=>({kisi:k,kayit:v.kayit.size,aralik:v.aralik,ortGun:v.aralik?Math.round(v.toplam/v.aralik):0,bekleme30Gun:v.bekleme30,enUzunGun:v.enUzun})).sort((a,b)=>b.bekleme30Gun-a.bekleme30Gun||b.enUzunGun-a.enUzunGun).slice(0,80)
  const detay=recs.slice().sort((a,b)=>((b.wait&&b.wait.gun)||0)-((a.wait&&a.wait.gun)||0)).slice(0,90).map(r=>({no:r.x.no,notlar:r.tl.slice(-10).map(n=>[n.when,n.person,n.txt.slice(0,150)])}))
- return {kapsam:scope,kayitlar:recs.map(r=>r.o),kisiBeklemeleri:kisiler,enUzunBekleyenlerinNotlari:detay}
+ return {ekrandakiFiltre:scope,ekrandakiKayitSayisi:list.length,kayitlar:recs.map(r=>r.o),kisiBeklemeleri:kisiler,enUzunBekleyenlerinNotlari:detay}
+ }
+ function applyTable(a){
+ const m=a.match(/TABLO\s*(\{[\s\S]*\})\s*$/)
+ if(!m)return a
+ const text=a.slice(0,m.index).trim()
+ try{const c=JSON.parse(m[1])
+  if(c.temizle){setPick(null);return text}
+  const known=new Set(rows.map(x=>x.no)),order=(Array.isArray(c.basvurular)?c.basvurular:[]).map(String).filter(n=>known.has(n))
+  if(order.length){setFallback(false);chooseStaff('');mark('');choose('');select('');search('');more(60);setPick({ids:new Set(order),order,label:String(c.baslik||'Seçilen kayıtlar').slice(0,80)})}
+ }catch(e){}
+ return text
  }
  function send(){let q=text.trim();if(!q)return
- const prompt='Sen Mersin Kadastro İl Müdürü Gökhan Elgül\'ün akıllı yardımcısısın; ChatGPT gibi doğal, akıcı ve eksiksiz konuş. Türkçe yanıtla. Her türlü soruyu yanıtla: iade kayıtlarıyla ilgiliyse aşağıdaki veriyi kullan; genel bir soru (mevzuat, yazışma taslağı, yorum, öneri, hesaplama vb.) ise kendi bilginle cevapla. Veri, ekranda filtrelenmiş iade kayıtlarının tamamıdır: ilçe, başvuru no, görevli personel, iade eden, tarihler, notlar ve kodla hesaplanmış bekleme süreleri. Bekleme = bir not ile sonraki not (son not için iade tarihi) arasındaki sessiz gün sayısıdır ve o aralığı başlatan notu yazan kişiye (kimde) yazılır. Kayıtlarla ilgili sorularda isim, başvuru no ve gün sayısı vererek doğrudan cevap ver, yorum ve öneri ekle; veride olmayan kişi, tarih veya sebep uydurma. Bekleme süresinin tek başına kasıt kanıtı olmadığını gerektiğinde kısaca belirt. Önceki konuşmanın devamı olarak cevap ver. Uzunluğu sorunun gerektirdiği kadar tut; listeleri satır başlarıyla yaz, markdown işareti (**, #) kullanma. Veri '+JSON.stringify(fullData())+' Önceki konuşma '+JSON.stringify(chat.slice(-10).map(t=>[t.q,t.a]))+' Soru '+q
- job(async signal=>{say('Yanıt bekleniyor…');let a=await askModel(prompt,false,signal);log(prev=>[...prev,{q,a,scope:scope+' · '+name,provider}]);write('');say('')})}
+ const prompt='Sen Mersin Kadastro İl Müdürü Gökhan Elgül\'ün akıllı yardımcısısın; ChatGPT gibi doğal, akıcı ve eksiksiz konuş. Türkçe yanıtla. Her türlü soruyu yanıtla: iade kayıtlarıyla ilgiliyse aşağıdaki veriyi kullan; genel bir soru (mevzuat, yazışma taslağı, yorum, öneri, hesaplama vb.) ise kendi bilginle cevapla. Veri, ekranda filtrelenmiş iade kayıtlarının tamamıdır: ilçe, başvuru no, görevli personel, iade eden, tarihler, notlar ve kodla hesaplanmış bekleme süreleri. Bekleme = bir not ile sonraki not (son not için iade tarihi) arasındaki sessiz gün sayısıdır ve o aralığı başlatan notu yazan kişiye (kimde) yazılır. Kayıtlarla ilgili sorularda isim, başvuru no ve gün sayısı vererek doğrudan cevap ver, yorum ve öneri ekle; veride olmayan kişi, tarih veya sebep uydurma. Bekleme süresinin tek başına kasıt kanıtı olmadığını gerektiğinde kısaca belirt. Önceki konuşmanın devamı olarak cevap ver. Uzunluğu sorunun gerektirdiği kadar tut; listeleri satır başlarıyla yaz, markdown işareti (**, #) kullanma. Kullanıcının ekranında bir kayıt tablosu var ve sen onu yönetebilirsin: yanıtın belirli başvurularla ilgiliyse (listeleme, en çok bekleyenler, bir personelin kayıtları vb.) yanıtın EN SONUNA ayrı bir satırda TABLO{"baslik":"kısa açıklama","basvurular":["başvuru no",...]} ekle; başvuruları en önemliden başlayarak sırala (en çok 200). Tabloyu tüm kayıtlara döndürmek gerekiyorsa TABLO{"temizle":true} yaz. Kayıtlarla ilgisiz sorularda TABLO ekleme ve TABLO satırından yanıt metninde bahsetme. Veri '+JSON.stringify(fullData())+' Önceki konuşma '+JSON.stringify(chat.slice(-10).map(t=>[t.q,t.a]))+' Soru '+q
+ job(async signal=>{say('Yanıt bekleniyor…');let a=applyTable(await askModel(prompt,false,signal));log(prev=>[...prev,{q,a,scope:scope+' · '+name,provider}]);write('');say('')})}
  async function previousFile(ev){
  const f=ev.target.files[0];ev.target.value='';if(!f||!cache)return
  try{const w=XLSX.read(await f.arrayBuffer(),{type:'array'}),read=n=>XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:''}).slice(1)
@@ -4592,9 +4608,10 @@ function ReturnWindow({items,summary,close,connection,msg,say,busy,run,ok,allow}
  <div className="rvCounters">{['','Açık gerekçe','Olası gerekçe','İnceleme gerekli'].map(k=><button key={k} className={k===flag?'sel':''} onClick={()=>mark(k)}>{k||'Tüm iadeler'}<b>{k?rows.filter(x=>x.flag===k).length:rows.length}</b></button>)}</div>
  <div className="rvTools"><select value={district} onChange={e=>choose(e.target.value)}><option value="">Tüm ilçeler</option>{groupCounts(rows,x=>x.district).map(([n])=><option key={n}>{n}</option>)}</select>
  <select aria-label="Görevli Personeller" value={staff} onChange={e=>chooseStaff(e.target.value)}><option value="">Tüm görevli personeller</option>{[...new Set(base.flatMap(x=>x.team))].sort((a,b)=>a.localeCompare(b,'tr')).map(n=><option key={n}>{n}</option>)}</select><select value={cat} onChange={e=>select(e.target.value)}><option value="">Tüm kategoriler</option>{codes.map((c,i)=><option key={i} value={i}>{c}</option>)}</select>
- <input placeholder="Başvuru no, personel, not ara" value={query} onChange={e=>search(e.target.value)}/><label><input type="checkbox" checked={onlyFallback} onChange={ev=>setFallback(ev.target.checked)}/> İade sebebine bak ({rows.filter(x=>x.warn).length})</label><button onClick={()=>{setFallback(false);chooseStaff('');mark('');choose('');select('');search('')}}>Sıfırla</button></div>
+ <input placeholder="Başvuru no, personel, not ara" value={query} onChange={e=>search(e.target.value)}/><label><input type="checkbox" checked={onlyFallback} onChange={ev=>setFallback(ev.target.checked)}/> İade sebebine bak ({rows.filter(x=>x.warn).length})</label><button onClick={()=>{setPick(null);setFallback(false);chooseStaff('');mark('');choose('');select('');search('')}}>Sıfırla</button></div>
+ {pick&&<div className="rvPick"><b>Sohbetten:</b> {pick.label} · {list.length} kayıt <button onClick={()=>setPick(null)}>Tümünü göster ×</button></div>}
  <details><summary>Önceki Excel raporundan önerileri al</summary><input type="file" aria-label="Eski analiz" disabled={!cache||busy} accept=".xlsx" onChange={previousFile}/></details><small>Sarı uyarılarda MEGSİS’teki SHKM Başvuru İade Sebepleri bölümünü kontrol edin. Raporlar filtrelenen tüm satırları ve varsa sohbeti içerir.</small>
- <div className="rvTable"><table><thead><tr>{['İlçe / Başvuru','Görevli Personeller','İade eden','Tespit','Öne çıkan not','Model önerisi'].map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{list.slice(0,limit).map(x=><tr key={x.id} onClick={()=>show(x)}><td><b>{x.district}</b><br/>{x.no}</td><td className="rvStaff">{x.team.length?x.team.map(n=><div key={n}>{n}</div>):'—'}</td><td>{x.agent||'—'}<small>{x.date&&formatToTR(x.date)}</small></td><td><b>{codes[x.cat]}</b><small className={x.warn?"reasonAlert":""}>{x.cat?x.flag:x.why}</small></td><td>{x.best?x.best.txt.slice(0,175)+(x.best.txt.length>175?'…':''):'Kaynak açıklama boş'}<small>{x.best&&x.best.person}</small></td><td>{x.ai||'—'}</td></tr>)}</tbody></table>{!list.length&&<p>Bu seçimde iade kaydı yok.</p>}{limit<list.length&&<button onClick={()=>more(limit+60)}>Daha fazla göster</button>}</div>
+ <div className="rvTable"><table><thead><tr>{['İlçe / Başvuru','Görevli Personeller','İade eden','En uzun bekleme','Tespit','Öne çıkan not','Model önerisi'].map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{list.slice(0,limit).map(x=><tr key={x.id} onClick={()=>show(x)}><td><b>{x.district}</b><br/>{x.no}</td><td className="rvStaff">{x.team.length?x.team.map(n=><div key={n}>{n}</div>):'—'}</td><td>{x.agent||'—'}<small>{x.date&&formatToTR(x.date)}</small></td><td>{waits.get(x.id)?<React.Fragment><b>{waits.get(x.id).gun} gün</b><small>{waits.get(x.id).kimde}</small></React.Fragment>:'—'}</td><td><b>{codes[x.cat]}</b><small className={x.warn?"reasonAlert":""}>{x.cat?x.flag:x.why}</small></td><td>{x.best?x.best.txt.slice(0,175)+(x.best.txt.length>175?'…':''):'Kaynak açıklama boş'}<small>{x.best&&x.best.person}</small></td><td>{x.ai||'—'}</td></tr>)}</tbody></table>{!list.length&&<p>Bu seçimde iade kaydı yok.</p>}{limit<list.length&&<button onClick={()=>more(limit+60)}>Daha fazla göster</button>}</div>
  </main><aside>{panel}<div role="status">{msg}</div><p>Toplu analizde modele yalnız standart ipuçları gider. Yazılı sohbette ise filtrelenen kayıtların personel adları, başvuru numaraları, tarihleri ve notları seçilen modele gönderilir.</p>
  <details><summary>Gönderilecek verileri incele</summary><pre>{JSON.stringify({ozet:digest,ipuclari:targets.slice(0,20).map(source)},null,2)}</pre><small>İlk 20 kayıt örneği. Sohbette sorunuz ve aynı sağlayıcıdaki son dört mesaj çifti de gönderilir.</small></details>
  <label><input disabled={!model||busy} type="checkbox" checked={ok} onChange={e=>allow(e.target.checked)}/> {name} üzerinden {model||'seçilen model'} kullanımını ve yukarıdaki verilerin işlenmesini onaylıyorum. Sorulara kişisel bilgi yazmayın.</label>
