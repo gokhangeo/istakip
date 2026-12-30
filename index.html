@@ -4204,6 +4204,7 @@ function groupIslem(items){const m=new Map();items.forEach(([k0,t,d])=>{const k=
  const all=[...m].sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr')),small=all.filter(([,v])=>v.c<=3)
  if(small.length<2)return all;const o={c:0,t:[0,0,0],old:0,members:small.map(x=>x[0])};small.forEach(([,v])=>{o.c+=v.c;v.t.forEach((q,i)=>o.t[i]+=q);o.old=Math.max(o.old,v.old)})
  return [...all.filter(([,v])=>v.c>3),['Diğer işler',o]]}
+function planMerge(x){const l=String(x||'').trim().toLocaleLowerCase('tr');return (l==='plan örneği'||l==='mahkeme plan örneği'||l.startsWith('teknik bilgi ve belge'))?'Plan Örneği':x}
 function opGroup(islem){
                 const text = String(islem || '').trim();
                 const lower = text.toLocaleLowerCase('tr');
@@ -4298,13 +4299,13 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
    out.push({id:'d'+i,n,d,t:d==null?null:tierOf(d),team,bt:okDate(t0['başvuru tarihi']?formatToTR(formatDate(t0['başvuru tarihi'])):''),no:String(r.fenKayitNo&&r.fenKayitNo!=='Yok'?r.fenKayitNo:'—'),bno:String(t0['başvuru no']||''),islem:r.islem||'',fk:okDate(r.fenKayitTarihi?formatToTR(formatDate(r.fenKayitTarihi)):''),durum:r.basvuruDurumu||'',note:lastNote(rawOf(r,t0)),raw:rawOf(r,t0),zemin:r.zemin||''})})
   return out},[gData,warnings,focusKey,city,pickedKey])
  const islemStats=useMemo(()=>{const items=[]
-  const key=x=>islemGroupMode==='grouped'?(opGroup(x)||''):x
+  const key=x=>islemGroupMode==='grouped'?(opGroup(x)||''):planMerge(x)
   if(gData)scopeJobs.forEach(j=>items.push([key(j.islem),j.t,j.d]))
   else if(city&&warnings&&warnings.length)dRows.forEach(j=>items.push([key(j.islem),j.t==null?0:j.t,j.d||0]))
   else if(city)recs.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;items.push([key(r['işlem']),0,0])})
   return groupIslem(items)},[gData,recs,dRows,focusKey,city,islemGroupMode])
  const pCounts=useMemo(()=>{if(!city)return [];if(gBase)return gStaff.map(([n,v])=>[n,v.c]);const m=new Map();recs0.forEach(r=>{const n=(!r._province||geoCity(r._province)===city)&&resolveDistrict(city,r._district,r['kurum ad']);if(!n||(focusNames.length&&!focusNames.includes(n)))return;[...new Set(parsePersonnelWithStatus(r['görevli personel']).map(p=>p.name).filter(Boolean))].filter(typeOk).forEach(p=>m.set(p,(m.get(p)||0)+1))});return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))},[gBase,gStaff,recs0,focusKey,city,pft])
- const ik=j=>(islemGroupMode==='grouped'?opGroup(j.islem):j.islem)||'Belirtilmemiş'
+ const ik=j=>(islemGroupMode==='grouped'?opGroup(j.islem):planMerge(j.islem))||'Belirtilmemiş'
  const islemMatch=j=>!islemF||(islemF==='Diğer işler'?(islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members.includes(ik(j)):ik(j)===islemF)
  // İşlem türü seçilince harita sayıları ve renkleri de yalnız o türe göre güncellenir.
  let gByI=null
