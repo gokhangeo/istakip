@@ -3145,6 +3145,8 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
             const ebysChartRef = useRef(null);
             const ebysChartInstance = useRef(null);
             const [stackedChartData, setStackedChartData] = useState(null);
+            const [ebysMapFilter, setEbysMapFilter] = useState(null);
+            const [ebysMapReset, setEbysMapReset] = useState(0);
             
             const parseEbysDate = (val) => {
                 if (typeof val === 'number') { const date = XLSX.SSF.parse_date_code(val); if (!date) return null; const dateObj = new Date(date.y, date.m - 1, date.d); if (isNaN(dateObj.getTime())) return null; return dateObj; }
@@ -3418,10 +3420,12 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
 
                 return filtered.map(row => ({ sayi: row[keySayi], tarih: formatDisplayDate(row[keyTarih]), tarihRaw: parseEbysDate(row[keyTarih]), source: row, konu: row[keyKonu], kullanici: row[keyKullanici], yer: row[keyYer] })).sort((a, b) => { if (a.tarihRaw && b.tarihRaw) return a.tarihRaw - b.tarihRaw; if (a.tarihRaw) return -1; if (b.tarihRaw) return 1; return 0; });
             }, [filteredEbysData]);
+            // EBYS haritasında ilçe / personel / işlem seçilince liste de süzülür (seçim yoksa liste aynen kalır).
+            const listRows = React.useMemo(() => ebysMapFilter ? displayRows.filter(row => ebysMapFilter.rows.has(row.source)) : displayRows, [displayRows, ebysMapFilter]);
 
             const handleExportEbysTable = () => {
                 if (!validatePeriod()) return;
-                const dataToExport = displayRows.map(row => ({ 'Sayı': row.sayi, 'Tarih': row.tarih, 'Konu': row.konu, 'İşlemde Bekleyen Kullanıcı': row.kullanici, 'Geldiği Yer / Gönderildiği Yer': row.yer }));
+                const dataToExport = listRows.map(row => ({ 'Sayı': row.sayi, 'Tarih': row.tarih, 'Konu': row.konu, 'İşlemde Bekleyen Kullanıcı': row.kullanici, 'Geldiği Yer / Gönderildiği Yer': row.yer }));
                 const ws = XLSX.utils.json_to_sheet(dataToExport); ws['!cols'] = [{ wch: 15 }, { wch: 15 }, { wch: 50 }, { wch: 25 }, { wch: 40 }];
                 const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'EBYS_Evraklar'); XLSX.writeFile(wb, `EBYS_Evrak_Listesi_${periodMode === 'year' ? selectedYears.slice().sort((a,b) => a-b).join('-') : periodMode === 'range' ? startDate + '_' + endDate : periodMode === 'older' ? cutoff + '_Oncesi' : periodMode === 'recent' ? recentLabel.replace(' - ', '_') : 'Tum_Tarihler'}.xlsx`);
             };
@@ -3641,14 +3645,16 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                         </div>
                     }
 
+                    {ebysData.length > 0 && <EbysMapView rows={displayRows} periodLabel={periodLabel} onFilter={setEbysMapFilter} resetKey={ebysMapReset} />}
+
                     {ebysData.length > 0 && (
                         <div className="warning-table-container" style={{ marginTop: '20px', borderColor: '#fdba74', backgroundColor: '#fff7ed' }}>
-                            <div className="warning-table-header"><h3 style={{ color: '#c2410c' }}>EBYS Evrak Listesi ({periodLabel}, Toplam: {displayRows.length})</h3><div className="button-group"><button onClick={handleExportEbysTable} className="export-btn" style={{backgroundColor: '#ea580c'}}>Excel İndir</button></div></div>
+                            <div className="warning-table-header"><h3 style={{ color: '#c2410c' }}>EBYS Evrak Listesi ({periodLabel}{ebysMapFilter && ebysMapFilter.label ? ' · Harita: ' + ebysMapFilter.label : ''}, Toplam: {listRows.length})</h3><div className="button-group">{ebysMapFilter && <button onClick={() => setEbysMapReset(k => k + 1)} className="export-btn" style={{backgroundColor: '#64748b'}}>Harita süzgecini kaldır ×</button>}<button onClick={handleExportEbysTable} className="export-btn" style={{backgroundColor: '#ea580c'}}>Excel İndir</button></div></div>
                             <div className="table-wrapper" style={{ maxHeight: '400px' }}>
                                 <table>
                                     <thead><tr><th style={{ whiteSpace: 'normal', wordBreak: 'break-word', minWidth: '100px' }}>Sayı</th><th style={{ minWidth: '100px' }}>Tarih</th><th style={{ whiteSpace: 'normal', wordBreak: 'break-word', minWidth: '250px' }}>Konu</th><th style={{ minWidth: '150px' }}>İşlemde Bekleyen Kullanıcı</th><th style={{ whiteSpace: 'normal', wordBreak: 'break-word', minWidth: '200px' }}>Geldiği Yer / Gönderildiği Yer</th></tr></thead>
                                     <tbody>
-                                        {displayRows.map((row, idx) => (
+                                        {listRows.map((row, idx) => (
                                             <tr key={idx}><td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{row.sayi}</td><td>{row.tarih}</td><td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{row.konu}</td><td>{row.kullanici}</td><td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{row.yer}</td></tr>
                                         ))}
                                     </tbody>
@@ -4376,6 +4382,123 @@ function DistrictView({records,title,data,chosen,pick,provinces,pickProvince,war
  </section>
 }
 
+// EBYS haritası: EBYS Raporlama bölümünde Excel yüklenince MEGSİS ilçe görünümünün sade bir eşi (harita, İlçe / Personel / İşlem sekmeleri, JPEG / PDF / Excel).
+const EBYS_MERKEZ='Merkez İlçeler'
+const ebysTypeRules=[[[' kat irtifak',' kat mulkiyet'],'Kat İrtifakı / Mülkiyeti'],[[' bilirkisi'],'Bilirkişi'],[[' mahkeme',' dava',' icra',' savcilik',' durusma'],'Mahkeme / Dava'],[[' ifraz',' tevhit',' tevhid',' ayirma',' birlestirme'],'Ayırma / Birleştirme'],[[' aplikasyon',' yer gosterme'],'Aplikasyon'],[[' cins degisik'],'Cins Değişikliği'],[[' terk ',' ihdas'],'Terk / İhdas'],[[' kamulastirma'],'Kamulaştırma'],[[' imar',' 18 madde'],'İmar Uygulaması'],[[' 41 madde',' 22 a ',' duzeltme'],'Kadastro Düzeltme'],[[' tescil'],'Tescil'],[[' bilgi edinme',' cimer'],'Bilgi Edinme / CİMER'],[[' izin',' gorevlendirme',' personel',' atama'],'Personel İşleri']]
+// Konu'dan kısa işlem türü: plan örneği / mahkeme plan / teknik bilgi ve belge hepsi "Plan Örneği" (MEGSİS planMerge ile aynı); eşleşmeyen konu kısaltılarak kendisi kullanılır.
+function ebysType(konu){const raw=String(konu==null?'':konu).replace(/\s+/g,' ').trim();if(!raw)return 'Konu belirtilmemiş'
+ const l=' '+normalizeHeader(raw).replace(/[^a-z0-9]+/g,' ').trim()+' ',has=w=>l.indexOf(w)>=0
+ if(has('plan orne')||has('mahkeme plan')||has('teknik bilgi ve belge')||has('teknik bilgi belge'))return 'Plan Örneği'
+ for(let i=0;i<ebysTypeRules.length;i++)if(ebysTypeRules[i][0].some(has))return ebysTypeRules[i][1]
+ return raw.length>48?raw.slice(0,46).trim()+'…':raw}
+function EbysMapView({rows,periodLabel,onFilter,resetKey}){
+ const city=geoCity('Mersin')||'',[thr,setThr]=useState(0),[sel,setSel]=useState([]),[picked,setPicked]=useState([]),[islemF,setIslemF]=useState(''),[rTab,setRTab]=useState('ilce')
+ useEffect(()=>{setThr(0);setSel([]);setPicked([]);setIslemF('')},[resetKey])
+ useEffect(()=>()=>{if(onFilter)onFilter(null)},[])
+ const layout=useMemo(()=>city&&atlas[city]?labelPositions(city):[],[city])
+ const mDs=unitGroups[EBYS_MERKEZ].filter(n=>city&&atlas[city]&&atlas[city][n])
+ const hid=n=>!!(window.megsisHiddenStaff&&window.megsisHiddenStaff(n)),fmt=v=>v.toLocaleString('tr-TR')
+ const jobs=useMemo(()=>{const t0=new Date();t0.setHours(0,0,0,0)
+  return (rows||[]).map((r,i)=>{const raw=r.source&&r.source._ebysDistrict||'',n=raw==='Merkez'?EBYS_MERKEZ:(city&&raw?resolveDistrict(city,raw):''),d=r.tarihRaw?Math.max(0,Math.round((t0-r.tarihRaw)/864e5)):null
+   return {id:i,n:n||'',d,t:d==null?0:tierOf(d),p:String(r.kullanici==null?'':r.kullanici).trim(),k:ebysType(r.konu),r}})},[rows,city])
+ const base=thr>0?jobs.filter(j=>j.d!=null&&j.d>=thr):jobs
+ const selKey=sel.join('|'),inArea=j=>!sel.length||(j.n===EBYS_MERKEZ?mDs.length>0&&mDs.every(x=>sel.includes(x)):sel.includes(j.n))
+ const inP=j=>!picked.length||picked.includes(j.p)
+ const islemStats=useMemo(()=>groupIslem(base.filter(j=>inArea(j)&&inP(j)).map(j=>[j.k,j.t,j.d||0])),[base,selKey,picked.join('|')])
+ const inK=j=>!islemF||(islemF==='Diğer işler'?((islemStats.find(x=>x[0]==='Diğer işler')||[0,{members:[]}])[1].members||[]).includes(j.k):j.k===islemF)
+ const agg=(list,key)=>{const m=new Map();list.forEach(j=>{const k=key(j);let v=m.get(k)||{c:0,t:[0,0,0],old:0};v.c++;v.t[j.t]++;v.old=Math.max(v.old,j.d||0);m.set(k,v)});return m}
+ const mapJobs=base.filter(j=>inP(j)&&inK(j)),byArea=agg(mapJobs,j=>j.n||'?')
+ const matched=mapJobs.filter(inArea),byP=agg(base.filter(j=>inArea(j)&&inK(j)),j=>j.p||'Personel belirtilmemiş')
+ const own=n=>(byArea.get(n)||{c:0}).c,mc=own(EBYS_MERKEZ),unknown=own('?')
+ // Merkez dosyasındaki evrak ilçeye ayrılamaz; kendi evrakı olmayan merkez ilçeleri bu sayının rengiyle boyanır, tek etiket yazılır.
+ const fillV=n=>own(n)||(mc&&mDs.includes(n)?mc:0),mLabel=mc?layout.find(t=>mDs.includes(t.n)&&!own(t.n)):null
+ const high=Math.max(1,...layout.map(t=>fillV(t.n))),colors=thr>0?heatColors:['#b6e8dc','#7dd8c5','#38bcae','#108e88','#076160']
+ const areaRows=[...byArea].filter(([k])=>k!=='?').sort((a,b)=>b[1].c-a[1].c||a[0].localeCompare(b[0],'tr'))
+ const pRows=[...byP].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old||a[0].localeCompare(b[0],'tr'))
+ const isSel=n=>sel.includes(n)
+ const clickArea=n=>{const ds=n===EBYS_MERKEZ||(!own(n)&&mc&&mDs.includes(n))?mDs:[n];const same=ds.length===sel.length&&ds.every(isSel);setSel(same?[]:ds)}
+ const togglePick=p=>setPicked(picked.includes(p)?picked.filter(x=>x!==p):picked.concat(p))
+ const focusNames=city?sel.filter(n=>atlas[city][n]):[],focusKey=focusNames.join('|')
+ const box=useMemo(()=>{if(!focusNames.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,parts={}
+  focusNames.forEach(n=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;const v=(atlas[city][n][0].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number)
+   for(let i=0;i+1<v.length;i+=2){a=Math.min(a,v[i]);c=Math.max(c,v[i]);b=Math.min(b,v[i+1]);d=Math.max(d,v[i+1])}
+   parts[n]={cx:(a+c)/2,cy:(b+d)/2};x0=Math.min(x0,a);x1=Math.max(x1,c);y0=Math.min(y0,b);y1=Math.max(y1,d)})
+  if(x0>x1)return null;const w=x1-x0,h=y1-y0;return {x0,y0,w,h,pad:Math.max(w,h)*.1,size:Math.max(w,h),parts}},[city,focusKey])
+ const unitName=focusNames.length?unitsOf(focusNames).map(u=>u.name).join(', '):''
+ const topic=thr>0?thr+'+ gün bekleyen evrak':'Bekleyen evrak'
+ const filterKey=JSON.stringify([thr,sel,picked,islemF,matched.length,jobs.length])
+ useEffect(()=>{if(!onFilter)return;const on=thr>0||sel.length||picked.length||islemF
+  onFilter(on?{rows:new Set(matched.map(j=>j.r.source)),label:[unitName,thr>0?thr+'+ gün':'',islemF,picked.length?(picked.length>2?picked.length+' personel':picked.join(', ')):''].filter(Boolean).join(' · ')}:null)},[filterKey,jobs])
+ // İndirmeler: Hüseyin TAŞLIALAN ve Özlem AYDINLI çıkarılır (ekranda görünür kalır).
+ function dlData(){const dlMap=mapJobs.filter(j=>!hid(j.p)),dl=dlMap.filter(inArea),by=agg(dlMap,j=>j.n||'?'),staff=agg(dl,j=>j.p||'Personel belirtilmemiş')
+  const counts=new Map(layout.map(t=>[t.n,(by.get(t.n)||{c:0}).c])),m=(by.get(EBYS_MERKEZ)||{c:0}).c;if(m)counts.set(EBYS_MERKEZ,m)
+  const fill={};if(m)mDs.forEach(n=>{if(!counts.get(n))fill[n]=m});const lab=m?layout.find(t=>mDs.includes(t.n)&&!counts.get(t.n)):null
+  const hi=Math.max(1,...layout.map(t=>counts.get(t.n)||fill[t.n]||0))
+  const staffList=[...staff].sort((a,b)=>b[1].c-a[1].c||b[1].old-a[1].old)
+  const focus=box?{names:focusNames,box,staff:staffList.map(([n,v])=>[n,v.c]),palette:['#0f9f94','#4f6bed','#f2994a','#e5484d','#12b76a','#8e5cf7'],shades:['#1fae9d','#4f8fe8','#f2a65a','#9b7bea','#e0699b','#16b3d6']}:null
+  const gx={thr,by,staff,total:dl.length,islem:islemF,topic:'EBYS · '+topic,brand:'EBYS',fill,marks:lab?[{a:lab.a,b:lab.b,label:EBYS_MERKEZ,sub:fmt(m)+' iş · '+(by.get(EBYS_MERKEZ)||{old:0}).old+' g'}]:null}
+  return {dl,by,staff:staffList,counts,hi,focus,gx,unknown:(by.get('?')||{c:0}).c}}
+ const fileBase=()=>[unitName,picked.length===1?picked[0]:'','EBYS',topic,islemF]
+ function jpeg(){const x=dlData();if(!x.dl.length){alert('Bu seçimde indirilecek evrak yok.');return}
+  const cv=drawDistrict(city,'EBYS bekleyen evrak',[],layout,x.counts,x.unknown,colors,x.hi,fmt,()=>false,x.focus,x.gx)
+  cv.toBlob(blob=>{if(!blob)return alert('Görsel oluşturulamadı.');const a=document.createElement('a');a.download=megsisFileName(fileBase().concat('harita'))+'.jpg';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},'image/jpeg',.95)}
+ function excel(){const x=dlData();if(!x.dl.length){alert('Bu seçimde indirilecek evrak yok.');return}
+  const data=x.dl.slice().sort((a,b)=>(b.d==null?-1:b.d)-(a.d==null?-1:a.d)).map(j=>({'Sayı':j.r.sayi,'Tarih':j.r.tarih,'Konu':j.r.konu,'İşlem türü':j.k,'İlçe':j.n||'İlçe belirlenemedi','İşlemde Bekleyen Kullanıcı':j.p,'Geldiği Yer / Gönderildiği Yer':j.r.yer,'Bekleme (gün)':j.d==null?'':j.d}))
+  const ws=XLSX.utils.json_to_sheet(data);ws['!cols']=[{wch:16},{wch:12},{wch:50},{wch:22},{wch:16},{wch:26},{wch:36},{wch:13}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'EBYS');XLSX.writeFile(wb,megsisFileName(fileBase().concat('evrak listesi'))+'.xlsx')}
+ function pdf(mode){const x=dlData();if(!x.dl.length){alert('Bu seçimde indirilecek evrak yok.');return}
+  try{const doc=new window.jspdf.jsPDF('l','mm','a4'),W=297,H=210,date=new Date().toLocaleDateString('tr-TR')
+   if(window.reportFont){doc.addFileToVFS('Liberation.ttf',window.reportFont);doc.addFont('Liberation.ttf','Liberation','normal');doc.setFont('Liberation','normal')}
+   const font=window.reportFont?'Liberation':'helvetica',modeName={ilce:'İlçe bazlı',personel:'Personel bazlı',ozet:'Kısa özet'}[mode],place=unitName||'Tüm ilçeler'
+   const sub=[modeName,periodLabel,islemF?'İşlem: '+islemF:'',date].filter(Boolean).join('   ·   ')
+   const header=(title,total)=>{doc.setFillColor(16,41,64);doc.rect(0,0,W,20,'F');doc.setFillColor(49,220,193);doc.rect(8,4,1.2,12,'F');doc.setTextColor(255,255,255);doc.setFontSize(14);doc.text(title,12,10.5,{maxWidth:240});doc.setFontSize(8.5);doc.setTextColor(177,205,217);doc.text(sub,12,16,{maxWidth:240});doc.text('Bekleyen evrak',W-8,8,{align:'right'});doc.setFontSize(15);doc.setTextColor(255,178,154);doc.text(String(total),W-8,16,{align:'right'})}
+   const st={font,fontStyle:'normal',fontSize:7.6,cellPadding:1.6,overflow:'linebreak',lineColor:[226,233,238],lineWidth:.15},hs={font,fontStyle:'normal',fillColor:[232,237,244],textColor:[30,45,64]}
+   const cv=drawDistrict(city,'EBYS bekleyen evrak',[],layout,x.counts,x.unknown,colors,x.hi,fmt,()=>false,x.focus,x.gx),ratio=cv.height/cv.width;let w=W-16,h=w*ratio;if(h>H-16){h=H-16;w=h/ratio}
+   doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',(W-w)/2,8,w,h)
+   const sumTable=(head,list,startY)=>{doc.autoTable({startY,margin:{left:8,right:8,top:24,bottom:14},theme:'grid',styles:st,headStyles:hs,head:[[head,'Evrak','En eski','0–15 gün','16–30 gün','30+ gün']],body:list.map(([n,v])=>[aName(n),String(v.c),v.old+' gün',String(v.t[0]),String(v.t[1]),String(v.t[2])]),columnStyles:{1:{halign:'center',cellWidth:20},2:{halign:'right',cellWidth:22},3:{halign:'center',cellWidth:22},4:{halign:'center',cellWidth:22},5:{halign:'center',cellWidth:22}}});return doc.lastAutoTable.finalY+6}
+   const evrak=(list,withP)=>list.slice().sort((a,b)=>(b.d==null?-1:b.d)-(a.d==null?-1:a.d)).map(j=>[String(j.r.sayi==null?'':j.r.sayi),j.r.tarih||'—',String(j.r.konu==null?'':j.r.konu),j.k,withP?(j.p||'—'):(j.n||'—'),String(j.r.yer==null?'':j.r.yer),j.d==null?'—':j.d+' gün'])
+   const evrakTable=(list,withP,startY,title,total)=>{const sp=doc.internal.getNumberOfPages();doc.autoTable({startY,margin:{left:8,right:8,top:24,bottom:14},theme:'striped',rowPageBreak:'avoid',styles:st,headStyles:hs,head:[['Sayı','Tarih','Konu','İşlem türü',withP?'Bekleyen kullanıcı':'İlçe','Geldiği / Gönderildiği yer','Bekleme']],body:evrak(list,withP),columnStyles:{0:{cellWidth:28},1:{cellWidth:19},2:{cellWidth:86},3:{cellWidth:32},4:{cellWidth:38},5:{cellWidth:57},6:{cellWidth:21,halign:'center'}},didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber!==sp)header(title+' (devam)',total)}});return doc.lastAutoTable.finalY+6}
+   const areaList=[...x.by].filter(([k])=>k==='?'?!focusNames.length:(!focusNames.length||(k===EBYS_MERKEZ?mDs.every(isSel):isSel(k)))).sort((a,b)=>b[1].c-a[1].c),aName=n=>n==='?'?'İlçe belirlenemedi':n
+   const band=(label,y)=>{doc.setFillColor(243,246,250);doc.rect(8,y,W-16,7.5,'F');doc.setFillColor(54,118,112);doc.rect(8,y,1.6,7.5,'F');doc.setFontSize(8.6);doc.setTextColor(30,45,64);doc.text(label,12,y+5.1,{maxWidth:W-24});return y+7.5}
+   const title0=place+' · EBYS · '+topic
+   if(mode==='ozet'){doc.addPage();header(title0+' · Kısa özet',x.dl.length);let y=sumTable('İlçe',areaList,26);y=sumTable('Personel',x.staff,y);y=sumTable('İşlem türü',groupIslem(x.dl.map(j=>[j.k,j.t,j.d||0])),y)
+    if(y>H-40){doc.addPage();header(title0+' · Kısa özet (devam)',x.dl.length);y=26};evrakTable(x.dl.slice().sort((a,b)=>(b.d||0)-(a.d||0)).slice(0,15),true,band('En eski 15 evrak',y),title0,x.dl.length)}
+   else if(mode==='ilce'){doc.addPage();header(title0+' · İlçe bazlı',x.dl.length);sumTable('İlçe',areaList,26)
+    areaList.forEach(([n,v])=>{const js=x.dl.filter(j=>(j.n||'?')===n),t=aName(n);doc.addPage();header(t+' · '+topic,js.length);evrakTable(js,true,26,t,js.length)})}
+   else{doc.addPage();header(title0+' · Personel bazlı',x.dl.length);sumTable('Personel',x.staff,26)
+    x.staff.forEach(([p,v])=>{const js=x.dl.filter(j=>(j.p||'Personel belirtilmemiş')===p);doc.addPage();header(p+' · '+topic,js.length);evrakTable(js,false,26,p,js.length)})}
+   const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont(font,'normal');doc.setFontSize(7.5);doc.setTextColor(107,129,147);doc.text('EBYS   •   '+place+'   •   '+modeName+'   •   '+topic+'   •   '+date,8,H-6,{maxWidth:W-40});doc.text('Sayfa '+i+' / '+total,W-8,H-6,{align:'right'})}
+   doc.save(megsisFileName(fileBase().concat(modeName))+'.pdf')}catch(e){console.error(e);alert('PDF oluşturulamadı: '+e.message)}}
+ if(!city||!layout.length)return null
+ const tabs=[['ilce','İlçe',areaRows.length],['personel','Personel',pRows.length],['islem','İşlem',islemStats.length]],ti=Math.max(0,tabs.findIndex(t=>t[0]===rTab))
+ const head=<div className="rTabs" style={{'--ti':ti}}><span className="rInd"/>{tabs.map(([k,l,c])=><button key={k} className={rTab===k?'on':''} onClick={()=>setRTab(k)}>{l}<small>{c}</small></button>)}</div>
+ const row=(key,label,v,max,active,onClick,title)=><button key={key} className={'gRow'+(active?' active':'')} onClick={onClick} title={title||label}><b>{label}</b>{stackBar(v.t,max)}<strong>{fmt(v.c)}<em className="gOld">{v.old} g</em></strong></button>
+ const list=rTab==='personel'?pRows.map(([n,v])=>row(n,n,v,pRows[0][1].c,picked.includes(n),()=>togglePick(n),'Tıklayınca seçime eklenir / çıkarılır')):
+  rTab==='islem'?islemStats.map(([k,v])=>row(k,k,v,islemStats[0][1].c,islemF===k,()=>setIslemF(islemF===k?'':k),v.members?v.members.join('\n'):k)):
+  areaRows.map(([n,v])=>row(n,n===EBYS_MERKEZ?n+' (dosya)':n,v,areaRows[0][1].c,n===EBYS_MERKEZ?mDs.length>0&&mDs.every(isSel)&&sel.length===mDs.length:sel.length===1&&isSel(n),()=>clickArea(n)))
+ const old=matched.reduce((a,j)=>Math.max(a,j.d||0),0),ppl=new Set(matched.map(j=>j.p).filter(Boolean)).size
+ return <section className="geoPanel ebysMap" style={{marginTop:'20px'}}>
+ <div className="geoHead"><div><h3>{city} · EBYS · {unitName?unitName+' · ':''}{topic}</h3><span>{periodLabel} · bekleyen evrak <strong key={matched.length}>{fmt(matched.length)}</strong></span></div>
+ <div><button onClick={()=>setSel([])} disabled={!sel.length}>Tüm ilçeler</button>
+ <select className="gUnit" aria-label="Birim seç" value={Object.keys(unitGroups).find(g=>{const ds=unitGroups[g];return ds.length===sel.length&&ds.every(isSel)})||''} onChange={e=>setSel(e.target.value?unitGroups[e.target.value].slice():[])}><option value="">Birim seç</option>{Object.keys(unitGroups).map(g=><option key={g} value={g}>{g}</option>)}</select>
+ <select className="gPdf" value="" aria-label="Rapor indir" onChange={e=>{const m=e.target.value;if(m==='jpeg')jpeg();else if(m==='excel')excel();else if(m)pdf(m)}}><option value="">Rapor indir ↓</option><optgroup label="Hızlı"><option value="excel">Excel (evrak listesi)</option><option value="jpeg">JPEG (harita görseli)</option></optgroup><optgroup label="PDF rapor"><option value="ilce">İlçe bazlı</option><option value="personel">Personel bazlı</option><option value="ozet">Kısa özet</option></optgroup></select>
+ <details className="geoCredits"><summary aria-label="Harita bilgisi">ⓘ</summary><div>© OpenStreetMap katkıcıları · geoBoundaries 2021 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a></div></details></div></div>
+ <div className="gChips">{[[0,'Tümü'],[5,'5+ gün'],[15,'15+ gün'],[30,'30+ gün'],[60,'60+ gün'],[90,'90+ gün']].map(([t,l])=><button key={t} className={thr===t?'on'+(t?' red':''):''} onClick={()=>setThr(t)}>{l}</button>)}{picked.length>0&&<button onClick={()=>setPicked([])}>Personel seçimini kaldır ×</button>}{islemF&&<button onClick={()=>setIslemF('')}>İşlem süzgecini kaldır ×</button>}</div>
+ <div className="gKpis">{[[thr>0?thr+'+ gün bekleyen evrak':'Bekleyen evrak',fmt(matched.length),thr>0?'#dc2626':'#16324b'],['En eski',old+' gün','#9b1c1c'],['Personel',ppl,'#16324b'],['İlçesi belirlenemeyen',fmt(unknown),'#64748b']].map(([a,b,c])=><button type="button" key={a} style={{borderLeftColor:c,cursor:'default'}}><span>{a}</span><b style={{color:a==='En eski'||a.indexOf('+ gün')>=0?c:'#16324b'}}>{b}</b></button>)}</div>
+ <div className="geoBody"><div className="geoScroll">{box?<svg className="geoFocus" key={focusKey} viewBox={(box.x0-box.pad)+' '+(box.y0-box.pad)+' '+(box.w+box.pad*2)+' '+(box.h+box.pad*2)} aria-label={unitName+' haritası'} style={{fontSize:box.size/(focusNames.length>1?22:14)+'px'}}>
+ {focusNames.map(n=>{const v=fillV(n);return <path d={atlas[city][n][0]} key={n} className="focusShape" style={{fill:v?colors[Math.max(1,Math.ceil(v*5/high)-1)]:'#eef2f5'}} vectorEffect="non-scaling-stroke" role="button" aria-label={n} onClick={()=>clickArea(n)}><title>{n+' ('+fmt(own(n))+')'}</title></path>})}
+ {focusNames.map(n=>box.parts[n]&&<g key={n} transform={'translate('+box.parts[n].cx+' '+box.parts[n].cy+')'}><text textAnchor="middle" y="-0.2em" className="focusName">{n}</text>{own(n)>0&&<text textAnchor="middle" y="1.1em" className="districtNumber focusCount">{fmt(own(n))+' iş · en eski '+byArea.get(n).old+' gün'}</text>}</g>)}
+ {mc>0&&mDs.every(isSel)&&<text x={box.x0+box.w/2} y={box.y0+box.h+box.pad*.7} textAnchor="middle" className="districtNumber focusCount">{EBYS_MERKEZ+' dosyası: '+fmt(mc)+' iş · en eski '+byArea.get(EBYS_MERKEZ).old+' gün'}</text>}
+ </svg>:<svg viewBox="-50 -20 780 505" aria-label={city+' EBYS ilçe haritası'}>
+ {layout.map(({n})=>{const v=fillV(n);return <path d={atlas[city][n][0]} key={n} fill={v?colors[Math.ceil(v*5/high)-1]:'#eef2f5'} style={v?null:{pointerEvents:'none'}} role="button" aria-label={n+' ('+v+')'} onClick={()=>clickArea(n)}><title>{n+' ('+fmt(own(n)||v)+')'}</title></path>})}
+ {layout.map(({n,a,b,x,y})=>own(n)>0&&Math.hypot(x-a,y-b)>13&&<line key={n} x1={x} y1={y} x2={a} y2={b}/>)}
+ {layout.filter(({n})=>own(n)>0).map(({n,a,b,label})=><g key={n} onClick={()=>clickArea(n)} transform={'translate('+a+' '+b+')'}><text textAnchor="middle" y="-2">{label}</text><text textAnchor="middle" y="15" className={'districtNumber'+(thr>0?' gNum':'')}>{fmt(own(n))+' iş · '+byArea.get(n).old+' g'}</text></g>)}
+ {mLabel&&<g onClick={()=>clickArea(EBYS_MERKEZ)} transform={'translate('+mLabel.a+' '+mLabel.b+')'}><text textAnchor="middle" y="-2">{EBYS_MERKEZ}</text><text textAnchor="middle" y="15" className={'districtNumber'+(thr>0?' gNum':'')}>{fmt(mc)+' iş · '+byArea.get(EBYS_MERKEZ).old+' g'}</text></g>}
+ </svg>}</div>
+ <div className="geoList rList">{head}<div className="rCol">{tabs[ti][1]} <span>Evrak · en eski</span></div><div className="rBody" key={rTab}>{list}{!list.length&&<p className="rEmpty">Bu seçimde evrak yok.</p>}{rTab==='ilce'&&unknown>0&&<div className="rCol">İlçesi belirlenemeyen <span>{fmt(unknown)}</span></div>}</div></div>
+ </div>
+ </section>
+}
+
 function drawDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,selected,focus,gx){
  const entries=focus?focus.staff.slice():[...counts].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr'))
  if(unknown&&!focus)entries.push(['Eşleşmeyen',unknown])
@@ -4390,7 +4513,7 @@ function drawDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,s
  g.fillText(s,x,y,max)
  }
  rect(0,0,width,height,'#fff');rect(0,0,width,110,'#102940');rect(34,25,5,60,'#31dcc1')
- txt(city+(focus?'  ·  '+(focus.names.length>3?focus.names.length+' ilçe':focus.names.join(', ')):'')+'  ·  '+(gx?(gx.topic||(gx.thr>0?gx.thr+'+ gün bekleyen işler':'işler')):'İlçe yoğunluğu'),60,53,32,'white','left',1100);txt('MEGSİS   /   '+new Date().toLocaleDateString('tr-TR')+(gx&&gx.islem?'   /   İşlem: '+gx.islem:''),60,84,17,'#b1cdd9','left',1000)
+ txt(city+(focus?'  ·  '+(focus.names.length>3?focus.names.length+' ilçe':focus.names.join(', ')):'')+'  ·  '+(gx?(gx.topic||(gx.thr>0?gx.thr+'+ gün bekleyen işler':'işler')):'İlçe yoğunluğu'),60,53,32,'white','left',1100);txt(((gx&&gx.brand)||'MEGSİS')+'   /   '+new Date().toLocaleDateString('tr-TR')+(gx&&gx.islem?'   /   İşlem: '+gx.islem:''),60,84,17,'#b1cdd9','left',1000)
  txt(gx?'Bekleyen iş':title,width-40,43,19,'#b1cdd9','right');txt(fmt(gx?(focus?focus.names.reduce((a,n)=>a+(counts.get(n)||0),0):gx.total):records.length),width-40,85,36,gx?'#ffb29a':'#74ecd5','right')
  if(focus){const B=focus.box,W=1060,H=height-170,sc=Math.min(W/(B.w+B.pad*2),H/(B.h+B.pad*2)),ox=60+(W-(B.w+B.pad*2)*sc)/2,oy=140+(H-(B.h+B.pad*2)*sc)/2
   g.save();g.translate(ox,oy);g.scale(sc,sc);g.translate(-(B.x0-B.pad),-(B.y0-B.pad))
@@ -4400,9 +4523,10 @@ function drawDistrict(city,title,records,layout,counts,unknown,colors,high,fmt,s
   focus.names.forEach(n=>{const p=focus.box.parts[n];if(!p)return;const x=ox+(p.cx-(B.x0-B.pad))*sc,y=oy+(p.cy-(B.y0-B.pad))*sc;txt(n,x,y-4,big,'#0e283e','center',400,true);txt(gx?fmt(counts.get(n)||0)+' iş · en eski '+((gx.by.get(n)||{old:0}).old)+' gün':fmt(counts.get(n)||0)+' işlem',x,y+big,big*.8,gx?'#7f1d1d':'#08534d','center',420,true)})
  }else{
  g.save();g.translate(82,110+(height-110-460*1.45)/2);g.scale(1.45,1.45)
- for(const {n} of layout){const v=counts.get(n),path=new Path2D(atlas[city][n][0]);g.fillStyle=selected(n)?'#f2b455':v?colors[Math.ceil(v*5/high)-1]:'#eef2f5';g.fill(path);g.strokeStyle='white';g.lineWidth=1.3;g.stroke(path)}
+ for(const {n} of layout){const v=counts.get(n)||(gx&&gx.fill&&gx.fill[n])||0,path=new Path2D(atlas[city][n][0]);g.fillStyle=selected(n)?'#f2b455':v?colors[Math.ceil(v*5/high)-1]:'#eef2f5';g.fill(path);g.strokeStyle='white';g.lineWidth=1.3;g.stroke(path)}
  for(const {n,a,b,x,y} of layout)if(counts.get(n)>0&&Math.hypot(x-a,y-b)>13){g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.strokeStyle='#39586d';g.lineWidth=.9;g.stroke()}
  for(const {n,label,a,b} of layout){if(!(counts.get(n)>0))continue;txt(label,a,b-2,15,'#0e283e','center',180,true);txt(gx?(counts.get(n)?fmt(counts.get(n))+' iş · '+gx.by.get(n).old+' g':'—'):'('+fmt(counts.get(n))+')',a,b+15,gx?12.5:14,gx?'#9b1c1c':'#093f47','center',130,true)}
+ if(gx&&gx.marks)gx.marks.forEach(m=>{txt(m.label,m.a,m.b-2,15,'#0e283e','center',180,true);txt(m.sub,m.a,m.b+15,12.5,'#9b1c1c','center',130,true)})
  g.restore()
  }
  const step=Math.min(46,(height-190)/rows)
