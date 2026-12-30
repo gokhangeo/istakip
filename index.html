@@ -345,7 +345,7 @@
 .rList>div.rCol{position:sticky;top:46px;z-index:2}.rList .rBody>div:first-child{position:sticky;top:46px;z-index:2;background:#f2f7fa;color:#486075;font-weight:600;padding:12px;border-radius:10px}
 .rList>div.rBody{background:none;padding:0;position:static;font-weight:400;color:inherit;border-radius:0;animation:rIn .3s ease-out}.rBody>button{animation:rRow .35s ease-out both}.rBody>button:nth-child(2){animation-delay:.02s}.rBody>button:nth-child(3){animation-delay:.04s}.rBody>button:nth-child(4){animation-delay:.06s}.rBody>button:nth-child(5){animation-delay:.08s}.rBody>button:nth-child(n+6){animation-delay:.1s}
 @keyframes rIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}@keyframes rRow{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.rEng{margin-left:6px;font-size:10px;background:#e0e7ff;color:#1d4ed8;border-radius:5px;padding:1px 4px;font-weight:600}.rOld{display:block;font-style:normal;font-size:11.5px;color:#64748b;font-weight:600}.rEmpty{padding:14px;color:#718799}
+.rEng{margin-left:6px;font-size:10px;background:#e0e7ff;color:#1d4ed8;border-radius:5px;padding:1px 4px;font-weight:600}.rOld{display:block;font-style:normal;font-size:11.5px;color:#64748b;font-weight:600}.rEmpty{padding:14px;color:#718799}.geoList .rOld{height:auto;width:auto;background:none;border-radius:0;transition:none}
 .geoList button:hover,.geoList button.active{background:#e8f8f5}
 .geoList button:disabled{color:#718799;cursor:default}
 .geoList strong{text-align:right}
@@ -4070,7 +4070,7 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                     <DataTable data={filteredData} sortField={sortField} isEngineer={isEngineer} personnelFilterType={personnelFilterType} onFilterChange={setPersonnelFilterType} />
                     
                     <ReportComparison engineers={engineers} isEngineer={isEngineer} />
-                    <MegsisReporter data={megsisData} isEngineer={isEngineer} sortField={sortField} warningFilterLabel={getWarningFilterLabel(sortField, warningThreshold)} reportSummary={warningReportSummary} hideEkOdemeGonderildi={hideEkOdemeGonderildi} />
+                    <div style={{display:'none'}}><MegsisReporter data={megsisData} isEngineer={isEngineer} sortField={sortField} warningFilterLabel={getWarningFilterLabel(sortField, warningThreshold)} reportSummary={warningReportSummary} hideEkOdemeGonderildi={hideEkOdemeGonderildi} /></div>
                     <EbysReporter onZoom={setZoomContent} />
                 </React.Fragment>}
                 
