@@ -312,7 +312,7 @@
 .controls :is(input,select,button){border-radius:10px;border-color:#dce5eb;font-family:inherit}
 .controls button:hover{box-shadow:0 3px 9px #17405a13}
 .controls input::file-selector-button{background:#087a72;color:white;border:none;padding:6px 12px;border-radius:7px;cursor:pointer}
-.dashboard .card{padding:17px;transition:transform .22s,box-shadow .22s;border-top:3px solid #12af9d}
+.dashboard .card{padding:12px 14px;min-height:0;transition:transform .22s,box-shadow .22s;border-top:3px solid #12af9d}
 .dashboard .card:nth-child(2){border-top-color:#5d86c3}
 .dashboard .card:nth-child(3){border-top-color:#e3a445}
 .dashboard .card:nth-child(5){border-top-color:#7c81c7}
@@ -1097,12 +1097,12 @@ return atlas;})();</script><script src="./rapor-font.js"></script><script type="
                             <div><span style={{fontSize: '0.95rem', color: '#334155'}}>60+ Gün: </span><span style={{fontSize: '1.2rem', color: '#ef4444', fontWeight: 'bold'}}>{metrics.overdue60}</span></div>
                         </div>
                     </div> 
-                    <div className="card"><h3>Son 7 Gün (Aktif)</h3><span className="value" style={{color: '#059669'}}>{metrics.lastWeekOngoing}</span><div className="chart-container"><canvas ref={lastWeekRef}></canvas></div></div> 
+                    <div className="card"><h3>Son 7 Gün (Aktif)</h3><span className="value" style={{color: '#059669'}}>{metrics.lastWeekOngoing}</span></div> 
                     <div className="card">
                         <h3>İşlem Durumları</h3>
-                        <div style={{marginTop: '4px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Tescile Giden: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.tescileGiden}</span></div>
+                        {(metrics.tescileGiden+metrics.tescilEdilen+metrics.iptal)>0&&<React.Fragment><div style={{marginTop: '4px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Tescile Giden: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.tescileGiden}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Tescil Edilen: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.tescilEdilen}</span></div>
-                        <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>İptal Edilen: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.iptal}</span></div>
+                        <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>İptal Edilen: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.iptal}</span></div></React.Fragment>}
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>İade Edilen: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.iade}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>F.K. Alınmayan: </span><span style={{fontSize: '1.1rem', color: '#1d4ed8', fontWeight: 'bold'}}>{metrics.fenKayitAlinmayan}</span></div>
                         <div style={{marginTop: '2px'}}><span style={{fontSize: '0.9rem', color: '#334155'}}>Harcı Yatırılmayan: </span><span style={{fontSize: '1.1rem', color: '#dc2626', fontWeight: 'bold'}}>{metrics.harciYatirilmayan}</span></div>
